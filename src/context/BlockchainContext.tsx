@@ -355,7 +355,8 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
   }, [syncWalletState]);
 
   const connectWallet = useCallback(async () => {
-    if (!getInjectedEthereum()) {
+    const eth = getInjectedEthereum();
+    if (!eth) {
       pushToast({
         variant: "warning",
         title: "Wallet extension required",
@@ -368,7 +369,13 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
     const wasDisconnected = getManualDisconnectFlag();
     setIsConnecting(true);
     try {
-      const address = await requestAccountSelection(wasDisconnected);
+      const existingAccounts = (await eth.request({
+        method: "eth_accounts",
+      })) as string[];
+      const shouldForcePicker =
+        wasDisconnected ||
+        (Array.isArray(existingAccounts) && existingAccounts.length > 0);
+      const address = await requestAccountSelection(shouldForcePicker);
       triggerRefresh();
       if (address) {
         pushToast({
