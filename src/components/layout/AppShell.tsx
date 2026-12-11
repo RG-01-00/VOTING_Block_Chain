@@ -20,6 +20,7 @@ export function AppShell({ isAdmin, children }: AppShellProps) {
     expectedNetworkLabel,
     connectionStatus,
     isWrongNetwork,
+    switchWallet,
     switchToExpectedNetwork,
   } = useBlockchain();
 
@@ -37,6 +38,10 @@ export function AppShell({ isAdmin, children }: AppShellProps) {
         walletAddress={walletAddress}
         expectedNetworkLabel={expectedNetworkLabel}
         connectionStatus={connectionStatus}
+        onSwitchWallet={() => {
+          setMenuOpen(false);
+          void switchWallet();
+        }}
       />
 
       {isWrongNetwork && (

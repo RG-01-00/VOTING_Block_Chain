@@ -13,6 +13,7 @@ interface NavigationOverlayProps {
   walletAddress: string | null;
   expectedNetworkLabel: string;
   connectionStatus: NetworkConnectionStatus;
+  onSwitchWallet: () => void;
 }
 
 export function NavigationOverlay({
@@ -22,6 +23,7 @@ export function NavigationOverlay({
   walletAddress,
   expectedNetworkLabel,
   connectionStatus,
+  onSwitchWallet,
 }: NavigationOverlayProps) {
   useEffect(() => {
     if (!open) return;
@@ -188,6 +190,15 @@ export function NavigationOverlay({
                 <span>
                   Wallet: {walletAddress ? shortenAddress(walletAddress, 5) : "Public Browse Mode"}
                 </span>
+                {walletAddress && (
+                  <button
+                    type="button"
+                    onClick={onSwitchWallet}
+                    className="font-sans text-xs font-medium text-blue-400 transition-colors hover:text-blue-300"
+                  >
+                    Switch Wallet
+                  </button>
+                )}
               </div>
               <span
                 className={

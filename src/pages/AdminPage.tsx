@@ -57,11 +57,23 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
     signer,
     isWrongNetwork,
     connectWallet,
+    switchWallet,
     switchToExpectedNetwork,
     triggerRefresh,
   } = useBlockchain();
 
-  const roster = useAdminRoster(data.isAdmin);
+  const canManageRegistry = Boolean(
+    walletAddress &&
+      data.registryAdmin &&
+      walletAddress.toLowerCase() === data.registryAdmin.toLowerCase()
+  );
+  const canManageVoting = Boolean(
+    walletAddress &&
+      data.votingAdmin &&
+      walletAddress.toLowerCase() === data.votingAdmin.toLowerCase()
+  );
+
+  const roster = useAdminRoster(canManageRegistry);
   const txRunner = useTransaction();
 
   const [tab, setTab] = useState<AdminTab>("students");
@@ -80,17 +92,6 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
   // Add Candidate per-election state
   const [candNameMap, setCandNameMap] = useState<Record<number, string>>({});
   const [candDescMap, setCandDescMap] = useState<Record<number, string>>({});
-
-  const canManageRegistry = Boolean(
-    walletAddress &&
-      data.registryAdmin &&
-      walletAddress.toLowerCase() === data.registryAdmin.toLowerCase()
-  );
-  const canManageVoting = Boolean(
-    walletAddress &&
-      data.votingAdmin &&
-      walletAddress.toLowerCase() === data.votingAdmin.toLowerCase()
-  );
 
   const filteredStudents = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
@@ -227,6 +228,15 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
               ? shortenAddress(data.registryAdmin)
               : "unverified"
           }). Administrative controls are disabled.`}
+          action={
+            <button
+              type="button"
+              onClick={() => void switchWallet()}
+              className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
+            >
+              Switch Wallet
+            </button>
+          }
         />
       ) : (
         <div className="space-y-8">
@@ -268,13 +278,22 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
 
           {tab === "students" ? (
             <div className="space-y-6">
-              {!canManageRegistry && (
+              {!canManageRegistry ? (
                 <ErrorBanner
-                  title="Read-Only Registry Access"
-                  message="Connected wallet is not the StudentRegistry admin."
+                  title="StudentRegistry Admin Access Required"
+                  message="Connected wallet is not the StudentRegistry administrator. Student approval, rejection, revocation, and restoration actions are hidden."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => void switchWallet()}
+                      className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
+                    >
+                      Switch Wallet
+                    </button>
+                  }
                 />
-              )}
-
+              ) : (
+                <>
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="relative w-full lg:max-w-sm">
                   <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -360,45 +379,60 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                               {formatTimestamp(s.updatedAt)}
                             </td>
                             <td className="px-5 py-3.5 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                {s.status === RegistrationStatus.Pending && (
-                                  <>
+                              {canManageRegistry && (
+                                <div className="inline-flex items-center gap-2">
+                                  {s.status === RegistrationStatus.Pending && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={!signer || txRunner.isBusy}
+                                        onClick={() =>
+                                          signer &&
+                                          void txRunner.execute(
+                                            "Approve Student",
+                                            (onPending) =>
+                                              approveStudentTx(
+                                                signer,
+                                                s.wallet,
+                                                onPending
+                                              )
+                                          )
+                                        }
+                                        className="rounded-md bg-emerald-600/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-40"
+                                      >
+                                        Approve
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={!signer || txRunner.isBusy}
+                                        onClick={() =>
+                                          signer &&
+                                          void txRunner.execute(
+                                            "Reject Student",
+                                            (onPending) =>
+                                              rejectStudentTx(
+                                                signer,
+                                                s.wallet,
+                                                onPending
+                                              )
+                                          )
+                                        }
+                                        className="rounded-md border border-rose-500/40 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-950/60 disabled:opacity-40"
+                                      >
+                                        Reject
+                                      </button>
+                                    </>
+                                  )}
+                                  {s.status === RegistrationStatus.Approved && (
                                     <button
                                       type="button"
-                                      disabled={
-                                        !signer ||
-                                        !canManageRegistry ||
-                                        txRunner.isBusy
-                                      }
+                                      disabled={!signer || txRunner.isBusy}
                                       onClick={() =>
                                         signer &&
                                         void txRunner.execute(
-                                          "Approve Student",
+                                          "Revoke Student",
                                           (onPending) =>
-                                            approveStudentTx(
-                                              signer,
-                                              s.wallet,
-                                              onPending
-                                            )
-                                        )
-                                      }
-                                      className="rounded-md bg-emerald-600/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-40"
-                                    >
-                                      Approve
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={
-                                        !signer ||
-                                        !canManageRegistry ||
-                                        txRunner.isBusy
-                                      }
-                                      onClick={() =>
-                                        signer &&
-                                        void txRunner.execute(
-                                          "Reject Student",
-                                          (onPending) =>
-                                            rejectStudentTx(
+                                            revokeStudentTx(
                                               signer,
                                               s.wallet,
                                               onPending
@@ -407,66 +441,37 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                       }
                                       className="rounded-md border border-rose-500/40 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-950/60 disabled:opacity-40"
                                     >
-                                      Reject
+                                      Revoke
                                     </button>
-                                  </>
-                                )}
-                                {s.status === RegistrationStatus.Approved && (
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      !signer ||
-                                      !canManageRegistry ||
-                                      txRunner.isBusy
-                                    }
-                                    onClick={() =>
-                                      signer &&
-                                      void txRunner.execute(
-                                        "Revoke Student",
-                                        (onPending) =>
-                                          revokeStudentTx(
-                                            signer,
-                                            s.wallet,
-                                            onPending
-                                          )
-                                      )
-                                    }
-                                    className="rounded-md border border-rose-500/40 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-950/60 disabled:opacity-40"
-                                  >
-                                    Revoke
-                                  </button>
-                                )}
-                                {s.status === RegistrationStatus.Revoked && (
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      !signer ||
-                                      !canManageRegistry ||
-                                      txRunner.isBusy
-                                    }
-                                    onClick={() =>
-                                      signer &&
-                                      void txRunner.execute(
-                                        "Restore Student",
-                                        (onPending) =>
-                                          restoreStudentTx(
-                                            signer,
-                                            s.wallet,
-                                            onPending
-                                          )
-                                      )
-                                    }
-                                    className="rounded-md bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-40"
-                                  >
-                                    Restore
-                                  </button>
-                                )}
-                                {s.status === RegistrationStatus.Rejected && (
-                                  <span className="text-xs text-slate-500">
-                                    Awaiting resubmission
-                                  </span>
-                                )}
-                              </div>
+                                  )}
+                                  {s.status === RegistrationStatus.Revoked && (
+                                    <button
+                                      type="button"
+                                      disabled={!signer || txRunner.isBusy}
+                                      onClick={() =>
+                                        signer &&
+                                        void txRunner.execute(
+                                          "Restore Student",
+                                          (onPending) =>
+                                            restoreStudentTx(
+                                              signer,
+                                              s.wallet,
+                                              onPending
+                                            )
+                                        )
+                                      }
+                                      className="rounded-md bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-40"
+                                    >
+                                      Restore
+                                    </button>
+                                  )}
+                                  {s.status === RegistrationStatus.Rejected && (
+                                    <span className="text-xs text-slate-500">
+                                      Awaiting resubmission
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -475,17 +480,20 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                   </div>
                 </div>
               )}
+              </>
+              )}
             </div>
           ) : (
             <div className="space-y-8">
               {!canManageVoting && (
                 <ErrorBanner
-                  title="Read-Only Voting Admin Access"
-                  message="Connected wallet is not the Voting contract admin."
+                  title="Voting Admin Access Required"
+                  message="Connected wallet is not the Voting contract administrator. Election creation and lifecycle controls are disabled."
                 />
               )}
 
               {/* Create Election Form */}
+              {canManageVoting && (
               <form
                 onSubmit={(e) => void handleCreateElection(e)}
                 className="rounded-2xl border border-slate-800/80 bg-[#0B1120] p-6 space-y-5"
@@ -577,6 +585,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                   </button>
                 </div>
               </form>
+              )}
 
               {/* Election Lifecycle & Candidate Management */}
               <div className="space-y-4">
@@ -621,13 +630,13 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                             </p>
                           </div>
 
+                          {canManageVoting && (
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
                             {election.status === ElectionStatus.Created && (
                               <button
                                 type="button"
                                 disabled={
                                   !signer ||
-                                  !canManageVoting ||
                                   election.candidateCount === 0 ||
                                   txRunner.isBusy
                                 }
@@ -657,9 +666,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                             {election.status === ElectionStatus.Active && (
                               <button
                                 type="button"
-                                disabled={
-                                  !signer || !canManageVoting || txRunner.isBusy
-                                }
+                                disabled={!signer || txRunner.isBusy}
                                 onClick={() =>
                                   signer &&
                                   void txRunner.execute(
@@ -680,6 +687,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                               </button>
                             )}
                           </div>
+                          )}
                         </div>
 
                         {/* Candidates & Add Candidate Form */}
@@ -706,7 +714,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                             </div>
                           )}
 
-                          {election.status === ElectionStatus.Created && (
+                          {canManageVoting && election.status === ElectionStatus.Created && (
                             <form
                               onSubmit={(e) =>
                                 void handleAddCandidate(e, election.id)

@@ -103,6 +103,9 @@ export function useVoteChainData(): VoteChainOverviewState {
 
       setLoading(true);
       setError(null);
+      setCurrentStudent(null);
+      setIsCurrentRegistered(false);
+      setWalletVotes({});
 
       try {
         // Core contract reads run first; event log errors must not wipe out live election data.

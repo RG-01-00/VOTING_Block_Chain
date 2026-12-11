@@ -52,9 +52,36 @@ interface BlockchainContextValue {
   votingReadContract: Contract | null;
   refreshCounter: number;
   connectWallet: () => Promise<void>;
-  disconnectWallet: () => void;
+  switchWallet: () => Promise<void>;
+  disconnectWallet: () => Promise<void>;
   switchToExpectedNetwork: () => Promise<void>;
   triggerRefresh: () => void;
+}
+
+const DISCONNECTED_SESSION_KEY = "votechain.walletDisconnected";
+
+function getManualDisconnectFlag(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem(DISCONNECTED_SESSION_KEY) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setManualDisconnectFlag(disconnected: boolean): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (disconnected) {
+      window.sessionStorage.setItem(DISCONNECTED_SESSION_KEY, "1");
+    } else {
+      window.sessionStorage.removeItem(DISCONNECTED_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
 }
 
 const BlockchainContext = createContext<BlockchainContextValue | null>(null);
@@ -147,35 +174,47 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
     setRefreshCounter((prev) => prev + 1);
   }, []);
 
-  const syncWalletState = useCallback(async (requestAccess: boolean) => {
-    const provider = createBrowserProvider();
-    if (!provider) return false;
-
-    const method = requestAccess ? "eth_requestAccounts" : "eth_accounts";
-    const accounts = (await provider.send(method, [])) as string[];
-
-    if (!accounts || accounts.length === 0) {
-      setBrowserProvider(null);
-      setSigner(null);
-      setWalletAddress(null);
-      setWalletChainId(null);
-      return false;
-    }
-
-    const activeSigner = await provider.getSigner();
-    const address = await activeSigner.getAddress();
-    const network = await provider.getNetwork();
-
-    setBrowserProvider(provider);
-    setSigner(activeSigner);
-    setWalletAddress(address);
-    setWalletChainId(Number(network.chainId));
-    return true;
+  const clearLocalWalletState = useCallback(() => {
+    setBrowserProvider(null);
+    setSigner(null);
+    setWalletAddress(null);
+    setWalletChainId(null);
   }, []);
 
-  // 1. Silent wallet session sync on mount + wallet event listeners
+  const syncWalletState = useCallback(
+    async (requestAccess: boolean, explicitAccounts?: string[]): Promise<string | null> => {
+      const provider = createBrowserProvider();
+      if (!provider) return null;
+
+      let accounts = explicitAccounts;
+      if (!accounts) {
+        const method = requestAccess ? "eth_requestAccounts" : "eth_accounts";
+        accounts = (await provider.send(method, [])) as string[];
+      }
+
+      if (!accounts || accounts.length === 0) {
+        clearLocalWalletState();
+        return null;
+      }
+
+      const selectedAccount = accounts[0];
+      const activeSigner = await provider.getSigner(selectedAccount);
+      const address = await activeSigner.getAddress();
+      const network = await provider.getNetwork();
+
+      setManualDisconnectFlag(false);
+      setBrowserProvider(provider);
+      setSigner(activeSigner);
+      setWalletAddress(address);
+      setWalletChainId(Number(network.chainId));
+      return address;
+    },
+    [clearLocalWalletState]
+  );
+
+  // 1. Silent wallet session sync on mount (unless explicitly disconnected) + MetaMask event listeners
   useEffect(() => {
-    if (getInjectedEthereum()) {
+    if (getInjectedEthereum() && !getManualDisconnectFlag()) {
       void syncWalletState(false).catch(() => {
         // Ignore silent MetaMask probe errors; RPC read provider handles public data
       });
@@ -184,11 +223,31 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
     const eth = getInjectedEthereum();
     if (!eth?.on || !eth?.removeListener) return;
 
-    const handleAccountsChanged = () => {
-      void syncWalletState(false).then(triggerRefresh);
+    const handleAccountsChanged = (accountsArg: unknown) => {
+      const nextAccounts = Array.isArray(accountsArg)
+        ? accountsArg.filter((a): a is string => typeof a === "string" && a.length > 0)
+        : [];
+
+      if (nextAccounts.length === 0) {
+        clearLocalWalletState();
+        triggerRefresh();
+        return;
+      }
+
+      void syncWalletState(false, nextAccounts)
+        .catch(() => {
+          clearLocalWalletState();
+        })
+        .finally(() => {
+          triggerRefresh();
+        });
     };
+
     const handleChainChanged = () => {
-      void syncWalletState(false).then(triggerRefresh);
+      if (getManualDisconnectFlag()) return;
+      void syncWalletState(false).finally(() => {
+        triggerRefresh();
+      });
     };
 
     eth.on("accountsChanged", handleAccountsChanged);
@@ -198,7 +257,7 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
       eth.removeListener?.("accountsChanged", handleAccountsChanged);
       eth.removeListener?.("chainChanged", handleChainChanged);
     };
-  }, [syncWalletState, triggerRefresh]);
+  }, [clearLocalWalletState, syncWalletState, triggerRefresh]);
 
   // 2. Verify RPC endpoint, expected Chain ID, contract bytecode, and StudentRegistry linkage
   useEffect(() => {
@@ -270,6 +329,31 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
     refreshCounter,
   ]);
 
+  const requestAccountSelection = useCallback(async (forcePicker: boolean) => {
+    const eth = getInjectedEthereum();
+    if (!eth) return null;
+
+    if (forcePicker) {
+      try {
+        await eth.request({
+          method: "wallet_requestPermissions",
+          params: [{ eth_accounts: {} }],
+        });
+      } catch (err) {
+        const errObj = err as { code?: number };
+        // If wallet_requestPermissions is unsupported (-32601), fall back to eth_requestAccounts
+        if (errObj?.code !== -32601) {
+          throw err;
+        }
+      }
+    }
+
+    const selected = (await eth.request({
+      method: "eth_requestAccounts",
+    })) as string[];
+    return syncWalletState(true, selected);
+  }, [syncWalletState]);
+
   const connectWallet = useCallback(async () => {
     if (!getInjectedEthereum()) {
       pushToast({
@@ -281,15 +365,18 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const wasDisconnected = getManualDisconnectFlag();
     setIsConnecting(true);
     try {
-      await syncWalletState(true);
+      const address = await requestAccountSelection(wasDisconnected);
       triggerRefresh();
-      pushToast({
-        variant: "success",
-        title: "Wallet connected",
-        description: "Your Ethereum wallet is ready.",
-      });
+      if (address) {
+        pushToast({
+          variant: "success",
+          title: "Wallet connected",
+          description: `Active account: ${address.slice(0, 6)}...${address.slice(-4)}`,
+        });
+      }
     } catch (error) {
       pushToast({
         variant: "error",
@@ -299,20 +386,64 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsConnecting(false);
     }
-  }, [pushToast, syncWalletState, triggerRefresh]);
+  }, [pushToast, requestAccountSelection, triggerRefresh]);
 
-  const disconnectWallet = useCallback(() => {
-    setBrowserProvider(null);
-    setSigner(null);
-    setWalletAddress(null);
-    setWalletChainId(null);
+  const switchWallet = useCallback(async () => {
+    if (!getInjectedEthereum()) {
+      pushToast({
+        variant: "warning",
+        title: "Wallet extension required",
+        description:
+          "Install or unlock MetaMask in your browser to select an account.",
+      });
+      return;
+    }
+
+    setIsConnecting(true);
+    try {
+      const address = await requestAccountSelection(true);
+      triggerRefresh();
+      if (address) {
+        pushToast({
+          variant: "success",
+          title: "Wallet switched",
+          description: `Active account: ${address.slice(0, 6)}...${address.slice(-4)}`,
+        });
+      }
+    } catch (error) {
+      pushToast({
+        variant: "error",
+        title: "Wallet switch cancelled",
+        description: parseBlockchainError(error),
+      });
+    } finally {
+      setIsConnecting(false);
+    }
+  }, [pushToast, requestAccountSelection, triggerRefresh]);
+
+  const disconnectWallet = useCallback(async () => {
+    setManualDisconnectFlag(true);
+    clearLocalWalletState();
+
+    const eth = getInjectedEthereum();
+    if (eth) {
+      try {
+        await eth.request({
+          method: "wallet_revokePermissions",
+          params: [{ eth_accounts: {} }],
+        });
+      } catch {
+        // Older wallets may not support wallet_revokePermissions; session flag still keeps app disconnected
+      }
+    }
+
     triggerRefresh();
     pushToast({
       variant: "info",
       title: "Wallet disconnected",
       description: "Returned to public browsing mode.",
     });
-  }, [pushToast, triggerRefresh]);
+  }, [clearLocalWalletState, pushToast, triggerRefresh]);
 
   const switchToExpectedNetwork = useCallback(async () => {
     const eth = getInjectedEthereum();
@@ -394,6 +525,7 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
       votingReadContract,
       refreshCounter,
       connectWallet,
+      switchWallet,
       disconnectWallet,
       switchToExpectedNetwork,
       triggerRefresh,
@@ -415,6 +547,7 @@ export function BlockchainProvider({ children }: { children: ReactNode }) {
       votingReadContract,
       refreshCounter,
       connectWallet,
+      switchWallet,
       disconnectWallet,
       switchToExpectedNetwork,
       triggerRefresh,
