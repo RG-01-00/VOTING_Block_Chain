@@ -25,7 +25,6 @@ import {
   ElectionServiceStatus,
   EmptyState,
   ErrorBanner,
-  RegistrationStatusText,
 } from "../components/common/FeedbackPrimitives";
 import {
   HeroMotionBlock,
@@ -168,7 +167,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
           className="pointer-events-none absolute inset-0 block dark:hidden"
           style={{
             background:
-              "radial-gradient(60% 68% at 14% 92%, rgba(59, 130, 246, 0.14) 0%, rgba(147, 197, 253, 0.08) 45%, rgba(248, 250, 252, 0) 78%)",
+              "radial-gradient(62% 72% at 14% 92%, rgba(37, 99, 235, 0.20) 0%, rgba(56, 189, 248, 0.12) 45%, rgba(216, 231, 250, 0) 78%)",
           }}
         />
         <div
@@ -198,27 +197,9 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   on-chain
                 </span>
               </h1>
-              <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+              <p className="max-w-xl text-base leading-relaxed text-slate-700 dark:text-slate-300">
                 Browse active, upcoming, candidate-open, and completed university elections, apply as a candidate, and cast verifiable ballots on-chain.
               </p>
-
-              {walletAddress && (
-                <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-300/80 pt-4 text-xs text-slate-700 dark:border-slate-800/80 dark:text-slate-300">
-                  <span className="font-semibold text-blue-700 dark:text-blue-400">
-                    {data.userRole}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                    {identityLabel}
-                  </span>
-                  {data.currentStudent && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <RegistrationStatusText status={data.currentStudent.status} />
-                    </>
-                  )}
-                </div>
-              )}
             </HeroMotionBlock>
 
             <HeroMotionBlock delay={0.12} className="lg:col-span-6">
@@ -286,22 +267,30 @@ export function OverviewPage({ data }: OverviewPageProps) {
         </div>
       </section>
 
-      {/* ROLE & ELIGIBILITY STATUS BANNER */}
-      {walletAddress && isConfigured && !data.error && (
+      {/* ROLE & ELIGIBILITY STATUS BANNER — shown for registered or admin accounts only */}
+      {walletAddress &&
+        isConfigured &&
+        !data.error &&
+        (data.isAdmin || regStatus !== RegistrationStatus.None) && (
         <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <RevealSection className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+          <RevealSection className="flex flex-col gap-4 rounded-xl border border-blue-200/85 bg-white/90 p-5 shadow-sm shadow-blue-950/5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Shield className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 <span className="font-semibold text-slate-950 dark:text-slate-100">
                   {data.userRole}
                 </span>
-                <span aria-hidden="true" className="text-slate-400">
-                  ·
-                </span>
-                <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
-                  {identityLabel}
-                </span>
+                {identityLabel !== data.userRole &&
+                  identityLabel !== "Unregistered Student" && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-400">
+                        ·
+                      </span>
+                      <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                        {identityLabel}
+                      </span>
+                    </>
+                  )}
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 {data.isAdmin
@@ -312,9 +301,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   ? "Registration pending administrator approval."
                   : regStatus === RegistrationStatus.Rejected
                   ? "Registration rejected. Update and resubmit your Student ID."
-                  : regStatus === RegistrationStatus.Revoked
-                  ? "Voter authorization revoked. Contact an administrator."
-                  : "Complete student registration to unlock voting and candidate applications."}
+                  : "Voter authorization revoked. Contact an administrator."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -349,9 +336,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   to="/register"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
                 >
-                  {regStatus === RegistrationStatus.None
-                    ? "Register Student ID"
-                    : "View Registration Status"}
+                  View Registration Status
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
@@ -497,7 +482,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
             const Icon = item.icon;
             return (
               <StaggerItem key={item.step} className="flex">
-                <div className="flex flex-1 flex-col justify-between rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                <div className="flex flex-1 flex-col justify-between rounded-xl border border-blue-200/85 bg-white/90 p-6 shadow-sm shadow-blue-950/5 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
@@ -549,7 +534,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
 
           <StaggerGrid className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
             <StaggerItem>
-              <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+              <div className="h-full rounded-xl border border-blue-200/85 bg-white/90 p-6 shadow-sm shadow-blue-950/5 space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
                   Personal Verifiable Receipts
@@ -560,7 +545,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
               </div>
             </StaggerItem>
             <StaggerItem>
-              <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+              <div className="h-full rounded-xl border border-blue-200/85 bg-white/90 p-6 shadow-sm shadow-blue-950/5 space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                 <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
                   Student ID Auditability
@@ -621,7 +606,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
           <StaggerGrid className="space-y-6">
             {previewElections.map((election) => (
               <StaggerItem key={election.id}>
-                <div className="rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                <div className="rounded-xl border border-blue-200/85 bg-white/90 p-6 shadow-sm shadow-blue-950/5 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                   <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/70">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400">

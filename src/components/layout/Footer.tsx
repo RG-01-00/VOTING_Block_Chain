@@ -28,7 +28,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="border-t border-slate-200 bg-white text-slate-600 dark:border-slate-800/80 dark:bg-[#040711] dark:text-slate-400">
+    <footer className="border-t border-blue-200/80 bg-[#EBF2FC]/95 text-slate-600 dark:border-slate-800/80 dark:bg-[#040711] dark:text-slate-400">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-4">
           <div className="space-y-3 md:col-span-1">

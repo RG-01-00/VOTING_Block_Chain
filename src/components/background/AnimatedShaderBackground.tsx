@@ -39,31 +39,36 @@ void main() {
     0.01
   );
 
-  // Dark theme: deep institutional obsidian with restrained royal/cyan filaments
+  // Dark theme: deep institutional obsidian with vibrant royal-blue, cyan, and indigo filaments
   vec3 darkBase = mix(
-    vec3(0.016, 0.027, 0.075),
-    vec3(0.032, 0.059, 0.145),
+    vec3(0.016, 0.029, 0.082),
+    vec3(0.036, 0.068, 0.168),
     clamp(0.5 - p.y * 0.35 + length(p) * 0.12, 0.0, 1.0)
   );
   vec3 darkRibbon = vec3(
-    waveR * 0.11 + secondaryWave * 0.06,
-    waveG * 0.24 + secondaryWave * 0.14,
-    waveB * 0.56 + secondaryWave * 0.32
+    waveR * 0.24 + secondaryWave * 0.10,
+    waveG * 0.38 + secondaryWave * 0.20,
+    waveB * 0.78 + secondaryWave * 0.42
   );
-  vec3 darkColor = darkBase + clamp(darkRibbon, 0.0, 0.38);
+  vec3 darkColor = darkBase + clamp(darkRibbon, 0.0, 0.60);
 
-  // Light theme: archival pearl-slate with subtle translucent sky-blue waves
+  // Light theme: cool sky-periwinkle atmosphere preserving the chromatic blue/cyan/indigo waves
   vec3 lightBase = mix(
-    vec3(0.973, 0.980, 0.988),
-    vec3(0.930, 0.960, 0.996),
-    clamp(0.5 - p.y * 0.35, 0.0, 1.0)
+    vec3(0.855, 0.906, 0.984),
+    vec3(0.755, 0.848, 0.976),
+    clamp(0.5 - p.y * 0.35 + length(p) * 0.10, 0.0, 1.0)
   );
-  vec3 lightTint = vec3(
-    waveR * 0.10 + secondaryWave * 0.06,
-    waveG * 0.07 + secondaryWave * 0.04,
-    waveB * 0.015
-  );
-  vec3 lightColor = clamp(lightBase - clamp(lightTint, 0.0, 0.11), 0.84, 0.99);
+  float rWeight = waveR + secondaryWave * 0.45;
+  float gWeight = waveG + secondaryWave * 0.65;
+  float bWeight = waveB + secondaryWave * 0.85;
+  float totalWave = max(rWeight + gWeight + bWeight, 0.001);
+  vec3 lightChromatic = (
+    vec3(0.36, 0.29, 0.92) * rWeight +
+    vec3(0.07, 0.56, 0.93) * gWeight +
+    vec3(0.14, 0.38, 0.96) * bWeight
+  ) / totalWave;
+  float lightRibbonMask = clamp((rWeight + gWeight + bWeight) * 0.22, 0.0, 0.56);
+  vec3 lightColor = mix(lightBase, lightChromatic, lightRibbonMask);
 
   vec3 finalColor = mix(darkColor, lightColor, isLight);
   gl_FragColor = vec4(finalColor, 1.0);
@@ -266,7 +271,7 @@ export function AnimatedShaderBackground() {
     return (
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-br from-[#F8FAFC] via-[#EFF6FF] to-[#DBEAFE] dark:from-[#040712] dark:via-[#071026] dark:to-[#0A1636]"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-br from-[#DCE9FB] via-[#CFE2FC] to-[#BDD6FA] dark:from-[#040712] dark:via-[#071026] dark:to-[#0A1636]"
       />
     );
   }
@@ -275,7 +280,7 @@ export function AnimatedShaderBackground() {
     <div
       ref={mountRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#F8FAFC] dark:bg-[#050814]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#D8E7FA] dark:bg-[#050814]"
     />
   );
 }

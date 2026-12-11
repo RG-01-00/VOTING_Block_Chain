@@ -160,10 +160,16 @@ export function NavigationOverlay({
                 className={`inline-flex items-center gap-1.5 font-semibold ${roleColorClass}`}
               >
                 <RoleIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>{userRole}</span>
+                <span>
+                  {userRole === "Unregistered User" ? "Unregistered" : userRole}
+                </span>
               </span>
               <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
-                {walletAddress ? identityLabel : "Guest"}
+                {walletAddress
+                  ? identityLabel === "Unregistered Student"
+                    ? "Register Student"
+                    : identityLabel
+                  : "Guest"}
               </span>
             </div>
             <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -262,7 +268,7 @@ export function NavigationOverlay({
             >
               <span className="flex items-center gap-2.5">
                 {theme === "dark" ? (
-                  <Sun className="h-4 w-4 text-amber-500" />
+                  <Sun className="h-4 w-4 text-amber-400" />
                 ) : (
                   <Moon className="h-4 w-4 text-blue-600" />
                 )}

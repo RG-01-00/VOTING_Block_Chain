@@ -126,7 +126,9 @@ export function HeroFilamentVisual() {
           cx="240"
           cy="240"
           r="10"
-          fill={isLight ? "#1D4ED8" : "#FFFFFF"}
+          fill="#FFFFFF"
+          stroke={isLight ? "#2563EB" : "none"}
+          strokeWidth={isLight ? "2.5" : "0"}
         />
       </motion.svg>
     </div>
