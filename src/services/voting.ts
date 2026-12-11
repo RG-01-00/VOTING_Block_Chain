@@ -1,0 +1,408 @@
+import type { BrowserProvider, JsonRpcProvider, Signer } from "ethers";
+import {
+  CandidateRecord,
+  EffectiveElectionState,
+  ElectionRecord,
+  ElectionStateSnapshot,
+  ElectionStatus,
+  OnChainActivityItem,
+  TransactionReceiptSummary,
+} from "../types/votechain";
+import { DEPLOYMENT_CONFIG } from "./config";
+import { getVotingContract, verifyContractDeployed } from "./blockchain";
+import { shortenAddress } from "../utils/format";
+
+function mapCandidate(raw: {
+  id: bigint | number;
+  name: string;
+  description: string;
+  voteCount: bigint | number;
+}): CandidateRecord {
+  return {
+    id: Number(raw.id),
+    name: raw.name,
+    description: raw.description,
+    voteCount: Number(raw.voteCount),
+  };
+}
+
+export async function fetchAllElections(
+  provider: BrowserProvider | JsonRpcProvider,
+  options?: { skipVerification?: boolean }
+): Promise<{
+  admin: string;
+  linkedRegistryAddress: string;
+  elections: ElectionRecord[];
+}> {
+  if (!options?.skipVerification) {
+    await verifyContractDeployed(
+      provider,
+      DEPLOYMENT_CONFIG.votingAddress,
+      "Voting"
+    );
+  }
+  const contract = getVotingContract(provider);
+
+  const [admin, linkedRegistryAddress, rawElections] = await Promise.all([
+    contract.admin() as Promise<string>,
+    contract.studentRegistry() as Promise<string>,
+    contract.getAllElections(),
+  ]);
+
+  if (
+    !linkedRegistryAddress ||
+    linkedRegistryAddress.toLowerCase() !==
+      DEPLOYMENT_CONFIG.studentRegistryAddress.toLowerCase()
+  ) {
+    throw new Error(
+      `Contract mismatch: Voting (${DEPLOYMENT_CONFIG.votingAddress}) references StudentRegistry at ${linkedRegistryAddress}, which does not match VITE_STUDENT_REGISTRY_ADDRESS (${DEPLOYMENT_CONFIG.studentRegistryAddress}).`
+    );
+  }
+
+  const elections: ElectionRecord[] = await Promise.all(
+    rawElections.map(
+      async (raw: {
+        id: bigint | number;
+        title: string;
+        description: string;
+        startTime: bigint | number;
+        endTime: bigint | number;
+        status: bigint | number;
+        candidateCount: bigint | number;
+        totalVotes: bigint | number;
+      }) => {
+        const id = Number(raw.id);
+        const [rawState, rawCandidates] = await Promise.all([
+          contract.getElectionState(id),
+          contract.getElectionCandidates(id),
+        ]);
+
+        const state: ElectionStateSnapshot = {
+          storedStatus: Number(rawState[0]) as ElectionStatus,
+          effectiveStatus: Number(rawState[1]) as EffectiveElectionState,
+          votingOpen: Boolean(rawState[2]),
+          activePastEndTime: Boolean(rawState[3]),
+        };
+
+        return {
+          id,
+          title: raw.title,
+          description: raw.description,
+          startTime: Number(raw.startTime),
+          endTime: Number(raw.endTime),
+          status: Number(raw.status) as ElectionStatus,
+          candidateCount: Number(raw.candidateCount),
+          totalVotes: Number(raw.totalVotes),
+          state,
+          candidates: rawCandidates.map(mapCandidate),
+        };
+      }
+    )
+  );
+
+  return {
+    admin,
+    linkedRegistryAddress,
+    elections,
+  };
+}
+
+export async function fetchWalletVoteMap(
+  provider: BrowserProvider | JsonRpcProvider,
+  electionIds: number[],
+  walletAddress: string
+): Promise<Record<number, { hasVoted: boolean; candidateId: number }>> {
+  if (!walletAddress || electionIds.length === 0) return {};
+  const contract = getVotingContract(provider);
+
+  const entries = await Promise.all(
+    electionIds.map(async (id) => {
+      const [voted, candidateId] = await Promise.all([
+        contract.hasVoted(id, walletAddress) as Promise<boolean>,
+        contract.getStudentVote(id, walletAddress) as Promise<bigint>,
+      ]);
+      return [id, { hasVoted: voted, candidateId: Number(candidateId) }] as const;
+    })
+  );
+
+  return Object.fromEntries(entries);
+}
+
+export async function lookupVoterChoice(
+  provider: BrowserProvider | JsonRpcProvider,
+  electionId: number,
+  walletAddress: string
+): Promise<{ hasVoted: boolean; candidateId: number }> {
+  await verifyContractDeployed(
+    provider,
+    DEPLOYMENT_CONFIG.votingAddress,
+    "Voting"
+  );
+  const contract = getVotingContract(provider);
+  const [voted, candidateId] = await Promise.all([
+    contract.hasVoted(electionId, walletAddress) as Promise<boolean>,
+    contract.getStudentVote(electionId, walletAddress) as Promise<bigint>,
+  ]);
+  return { hasVoted: voted, candidateId: Number(candidateId) };
+}
+
+export async function castVoteTx(
+  signer: Signer,
+  electionId: number,
+  candidateId: number,
+  candidateName: string,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.vote(electionId, candidateId);
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Voted for ${candidateName} in Election #${electionId}`,
+  };
+}
+
+export async function createElectionTx(
+  signer: Signer,
+  title: string,
+  description: string,
+  startTime: number,
+  endTime: number,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.createElection(
+    title.trim(),
+    description.trim(),
+    startTime,
+    endTime
+  );
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Created election "${title.trim()}"`,
+  };
+}
+
+export async function addCandidateTx(
+  signer: Signer,
+  electionId: number,
+  name: string,
+  description: string,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.addCandidate(
+    electionId,
+    name.trim(),
+    description.trim()
+  );
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Added candidate "${name.trim()}" to Election #${electionId}`,
+  };
+}
+
+export async function startElectionTx(
+  signer: Signer,
+  electionId: number,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.startElection(electionId);
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Started Election #${electionId}`,
+  };
+}
+
+export async function endElectionTx(
+  signer: Signer,
+  electionId: number,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.endElection(electionId);
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Finalized Election #${electionId}`,
+  };
+}
+
+export async function fetchVotingEvents(
+  provider: BrowserProvider | JsonRpcProvider,
+  options?: {
+    voterFilter?: string | null;
+    includeAdminEvents?: boolean;
+    skipVerification?: boolean;
+  }
+): Promise<OnChainActivityItem[]> {
+  if (!options?.skipVerification) {
+    await verifyContractDeployed(
+      provider,
+      DEPLOYMENT_CONFIG.votingAddress,
+      "Voting"
+    );
+  }
+  const contract = getVotingContract(provider);
+  const voterFilter = options?.voterFilter || null;
+  const includeAdmin = options?.includeAdminEvents ?? true;
+
+  const queries = [
+    contract.queryFilter(
+      contract.filters.VoteCast(null, null, voterFilter),
+      0,
+      "latest"
+    ),
+  ];
+
+  if (includeAdmin) {
+    queries.push(
+      contract.queryFilter(contract.filters.ElectionCreated(), 0, "latest"),
+      contract.queryFilter(contract.filters.CandidateAdded(), 0, "latest"),
+      contract.queryFilter(contract.filters.ElectionStarted(), 0, "latest"),
+      contract.queryFilter(contract.filters.ElectionEnded(), 0, "latest")
+    );
+  }
+
+  const results = await Promise.all(queries);
+  const items: OnChainActivityItem[] = [];
+
+  // Pre-resolve unique block timestamps in parallel for logs without embedded timestamps
+  const blockNumbersToFetch = new Set<number>();
+  if (includeAdmin && results.length > 1) {
+    for (const log of [...results[1], ...results[2]]) {
+      if ("args" in log) blockNumbersToFetch.add(log.blockNumber);
+    }
+  }
+  const blockTimestampCache = new Map<number, number>();
+  if (blockNumbersToFetch.size > 0) {
+    await Promise.all(
+      Array.from(blockNumbersToFetch).map(async (bn) => {
+        try {
+          const block = await provider.getBlock(bn);
+          blockTimestampCache.set(bn, block ? Number(block.timestamp) : 0);
+        } catch {
+          blockTimestampCache.set(bn, 0);
+        }
+      })
+    );
+  }
+
+  for (const log of results[0]) {
+    if (!("args" in log)) continue;
+    const electionId = Number(log.args[0]);
+    const candidateId = Number(log.args[1]);
+    const voter = String(log.args[2]);
+    const ts = Number(log.args[3]);
+    items.push({
+      id: `${log.transactionHash}-${log.index}`,
+      source: "Voting",
+      eventName: "VoteCast",
+      summary: `${shortenAddress(voter)} voted for Candidate #${candidateId} in Election #${electionId}`,
+      actor: voter,
+      blockNumber: log.blockNumber,
+      timestamp: ts,
+      txHash: log.transactionHash,
+      electionId,
+      candidateId,
+    });
+  }
+
+  if (includeAdmin && results.length > 1) {
+    for (const log of results[1]) {
+      if (!("args" in log)) continue;
+      const electionId = Number(log.args[0]);
+      const title = String(log.args[1]);
+      items.push({
+        id: `${log.transactionHash}-${log.index}`,
+        source: "Voting",
+        eventName: "ElectionCreated",
+        summary: `Election #${electionId} "${title}" created`,
+        actor: "Administrator",
+        blockNumber: log.blockNumber,
+        timestamp: blockTimestampCache.get(log.blockNumber) ?? 0,
+        txHash: log.transactionHash,
+        electionId,
+      });
+    }
+
+    for (const log of results[2]) {
+      if (!("args" in log)) continue;
+      const electionId = Number(log.args[0]);
+      const candidateId = Number(log.args[1]);
+      const name = String(log.args[2]);
+      items.push({
+        id: `${log.transactionHash}-${log.index}`,
+        source: "Voting",
+        eventName: "CandidateAdded",
+        summary: `Candidate #${candidateId} "${name}" added to Election #${electionId}`,
+        actor: "Administrator",
+        blockNumber: log.blockNumber,
+        timestamp: blockTimestampCache.get(log.blockNumber) ?? 0,
+        txHash: log.transactionHash,
+        electionId,
+        candidateId,
+      });
+    }
+
+    for (const log of results[3]) {
+      if (!("args" in log)) continue;
+      const electionId = Number(log.args[0]);
+      const ts = Number(log.args[1]);
+      items.push({
+        id: `${log.transactionHash}-${log.index}`,
+        source: "Voting",
+        eventName: "ElectionStarted",
+        summary: `Election #${electionId} opened for voting`,
+        actor: "Administrator",
+        blockNumber: log.blockNumber,
+        timestamp: ts,
+        txHash: log.transactionHash,
+        electionId,
+      });
+    }
+
+    for (const log of results[4]) {
+      if (!("args" in log)) continue;
+      const electionId = Number(log.args[0]);
+      const ts = Number(log.args[1]);
+      items.push({
+        id: `${log.transactionHash}-${log.index}`,
+        source: "Voting",
+        eventName: "ElectionEnded",
+        summary: `Election #${electionId} finalized`,
+        actor: "Administrator",
+        blockNumber: log.blockNumber,
+        timestamp: ts,
+        txHash: log.transactionHash,
+        electionId,
+      });
+    }
+  }
+
+  return items;
+}

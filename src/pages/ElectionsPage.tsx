@@ -1,0 +1,196 @@
+import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import { EffectiveElectionState } from "../types/votechain";
+import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
+import { useBlockchain } from "../context/BlockchainContext";
+import { ElectionCard } from "../components/elections/ElectionCard";
+import {
+  CardSkeletonGrid,
+  ElectionServiceStatus,
+  EmptyState,
+  ErrorBanner,
+} from "../components/common/FeedbackPrimitives";
+
+type FilterValue =
+  | "all"
+  | "open"
+  | "scheduled"
+  | "draft"
+  | "expired"
+  | "ended";
+
+const FILTERS: { key: FilterValue; label: string }[] = [
+  { key: "all", label: "All Elections" },
+  { key: "open", label: "Open" },
+  { key: "scheduled", label: "Scheduled" },
+  { key: "draft", label: "Draft" },
+  { key: "expired", label: "Expired" },
+  { key: "ended", label: "Ended" },
+];
+
+export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
+  const {
+    config,
+    configErrors,
+    deploymentError,
+    isConfigured,
+    connectionStatus,
+    expectedNetworkLabel,
+    chainId,
+    switchToExpectedNetwork,
+    triggerRefresh,
+  } = useBlockchain();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<FilterValue>("all");
+
+  const filteredElections = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return data.elections.filter((election) => {
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "open" &&
+          election.state.effectiveStatus === EffectiveElectionState.Open) ||
+        (statusFilter === "scheduled" &&
+          election.state.effectiveStatus === EffectiveElectionState.Scheduled) ||
+        (statusFilter === "draft" &&
+          election.state.effectiveStatus === EffectiveElectionState.Created) ||
+        (statusFilter === "expired" &&
+          election.state.effectiveStatus === EffectiveElectionState.Expired) ||
+        (statusFilter === "ended" &&
+          election.state.effectiveStatus === EffectiveElectionState.Ended);
+
+      if (!matchesStatus) return false;
+      if (!q) return true;
+
+      const candidateMatch = election.candidates.some(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.description.toLowerCase().includes(q)
+      );
+      return (
+        election.title.toLowerCase().includes(q) ||
+        election.description.toLowerCase().includes(q) ||
+        String(election.id) === q ||
+        candidateMatch
+      );
+    });
+  }, [data.elections, searchQuery, statusFilter]);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
+      <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-8 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-blue-400">
+            Election Directory
+          </p>
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+            Explore Elections
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
+            Search active, upcoming, and completed student elections directly from the deployed Voting contract. No wallet connection is required to inspect ballots or candidate platforms.
+          </p>
+        </div>
+        <div className="font-mono text-xs text-slate-400 tabular-nums">
+          {data.elections.length} total on-chain
+        </div>
+      </div>
+
+      {!isConfigured ||
+      connectionStatus === "invalid_setup" ||
+      connectionStatus === "offline" ? (
+        <ElectionServiceStatus
+          status={connectionStatus}
+          expectedNetworkLabel={expectedNetworkLabel}
+          expectedChainId={config.expectedChainId}
+          connectedChainId={chainId}
+          configErrors={configErrors}
+          deploymentError={deploymentError || data.error}
+          onRetry={() => {
+            triggerRefresh();
+            data.reload();
+          }}
+          onSwitchNetwork={() => void switchToExpectedNetwork()}
+        />
+      ) : data.error ? (
+        <ErrorBanner message={data.error} onRetry={data.reload} />
+      ) : (
+        <>
+          {/* Search & Segmented Status Filters */}
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full lg:max-w-md">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search elections, candidates, or ID..."
+                aria-label="Search elections"
+                className="w-full rounded-lg border border-slate-800 bg-[#0B1120] py-2.5 pr-4 pl-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div
+              role="group"
+              aria-label="Filter elections by status"
+              className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800/80 bg-[#090E1B] p-1"
+            >
+              {FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setStatusFilter(f.key)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    statusFilter === f.key
+                      ? "bg-[#2563EB] text-white"
+                      : "text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {data.loading ? (
+            <CardSkeletonGrid count={6} />
+          ) : filteredElections.length === 0 ? (
+            <EmptyState
+              title="No matching elections found"
+              description={
+                data.elections.length === 0
+                  ? "No elections have been created on the Voting contract yet."
+                  : "Adjust your search terms or status filter to view other elections."
+              }
+              action={
+                data.elections.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setStatusFilter("all");
+                    }}
+                    className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    Reset Filters
+                  </button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {filteredElections.map((election) => (
+                <ElectionCard
+                  key={election.id}
+                  election={election}
+                  walletVotedCandidateId={
+                    data.walletVotes[election.id]?.candidateId
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

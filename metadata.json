@@ -1,0 +1,6 @@
+{
+  "name": "VoteChain",
+  "description": "Decentralized student election management DApp powered by Solidity smart contracts on Ethereum.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
