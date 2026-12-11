@@ -10,7 +10,7 @@ import {
   getStudentRegistryContract,
   verifyContractDeployed,
 } from "./blockchain";
-import { shortenAddress } from "../utils/format";
+import { resolveStudentLabel } from "../utils/format";
 
 function mapStudentStruct(raw: {
   wallet: string;
@@ -115,7 +115,8 @@ export async function submitRegistrationRequest(
 export async function approveStudentTx(
   signer: Signer,
   studentAddress: string,
-  onPending?: (txHash: string) => void
+  onPending?: (txHash: string) => void,
+  studentLabel?: string
 ): Promise<TransactionReceiptSummary> {
   const contract = getStudentRegistryContract(signer);
   const tx = await contract.approveStudent(studentAddress);
@@ -126,14 +127,15 @@ export async function approveStudentTx(
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
-    description: `Approved student ${shortenAddress(studentAddress)}`,
+    description: `Approved student ${studentLabel || "registration"}`,
   };
 }
 
 export async function rejectStudentTx(
   signer: Signer,
   studentAddress: string,
-  onPending?: (txHash: string) => void
+  onPending?: (txHash: string) => void,
+  studentLabel?: string
 ): Promise<TransactionReceiptSummary> {
   const contract = getStudentRegistryContract(signer);
   const tx = await contract.rejectStudent(studentAddress);
@@ -144,14 +146,15 @@ export async function rejectStudentTx(
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
-    description: `Rejected student ${shortenAddress(studentAddress)}`,
+    description: `Rejected student ${studentLabel || "registration"}`,
   };
 }
 
 export async function revokeStudentTx(
   signer: Signer,
   studentAddress: string,
-  onPending?: (txHash: string) => void
+  onPending?: (txHash: string) => void,
+  studentLabel?: string
 ): Promise<TransactionReceiptSummary> {
   const contract = getStudentRegistryContract(signer);
   const tx = await contract.revokeStudent(studentAddress);
@@ -162,14 +165,15 @@ export async function revokeStudentTx(
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
-    description: `Revoked authorization for ${shortenAddress(studentAddress)}`,
+    description: `Revoked authorization for ${studentLabel || "student"}`,
   };
 }
 
 export async function restoreStudentTx(
   signer: Signer,
   studentAddress: string,
-  onPending?: (txHash: string) => void
+  onPending?: (txHash: string) => void,
+  studentLabel?: string
 ): Promise<TransactionReceiptSummary> {
   const contract = getStudentRegistryContract(signer);
   const tx = await contract.restoreStudent(studentAddress);
@@ -180,14 +184,17 @@ export async function restoreStudentTx(
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
-    description: `Restored authorization for ${shortenAddress(studentAddress)}`,
+    description: `Restored authorization for ${studentLabel || "student"}`,
   };
 }
 
 export async function fetchRegistryEvents(
   provider: BrowserProvider | JsonRpcProvider,
   filterWallet?: string | null,
-  options?: { skipVerification?: boolean }
+  options?: {
+    skipVerification?: boolean;
+    studentIdByWallet?: Record<string, string>;
+  }
 ): Promise<OnChainActivityItem[]> {
   if (!options?.skipVerification) {
     await verifyContractDeployed(
@@ -208,6 +215,7 @@ export async function fetchRegistryEvents(
   ]);
 
   const items: OnChainActivityItem[] = [];
+  const labelMap: Record<string, string> = { ...(options?.studentIdByWallet ?? {}) };
 
   for (const log of reqLogs) {
     if (!("args" in log)) continue;
@@ -215,6 +223,9 @@ export async function fetchRegistryEvents(
     const name = String(log.args[1]);
     const studentId = String(log.args[2]);
     const ts = Number(log.args[3]);
+    if (!labelMap[student.toLowerCase()] && studentId) {
+      labelMap[student.toLowerCase()] = studentId;
+    }
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "StudentRegistry",
@@ -230,11 +241,12 @@ export async function fetchRegistryEvents(
   for (const log of appLogs) {
     if (!("args" in log)) continue;
     const student = String(log.args[0]);
+    const label = resolveStudentLabel(student, labelMap);
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "StudentRegistry",
       eventName: "StudentApproved",
-      summary: `Registration approved for ${shortenAddress(student)}`,
+      summary: `Registration approved for ${label}`,
       actor: student,
       blockNumber: log.blockNumber,
       timestamp: Number(log.args[1]),
@@ -245,11 +257,12 @@ export async function fetchRegistryEvents(
   for (const log of rejLogs) {
     if (!("args" in log)) continue;
     const student = String(log.args[0]);
+    const label = resolveStudentLabel(student, labelMap);
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "StudentRegistry",
       eventName: "StudentRejected",
-      summary: `Registration rejected for ${shortenAddress(student)}`,
+      summary: `Registration rejected for ${label}`,
       actor: student,
       blockNumber: log.blockNumber,
       timestamp: Number(log.args[1]),
@@ -260,11 +273,12 @@ export async function fetchRegistryEvents(
   for (const log of revLogs) {
     if (!("args" in log)) continue;
     const student = String(log.args[0]);
+    const label = resolveStudentLabel(student, labelMap);
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "StudentRegistry",
       eventName: "StudentRevoked",
-      summary: `Authorization revoked for ${shortenAddress(student)}`,
+      summary: `Authorization revoked for ${label}`,
       actor: student,
       blockNumber: log.blockNumber,
       timestamp: Number(log.args[1]),
@@ -275,11 +289,12 @@ export async function fetchRegistryEvents(
   for (const log of resLogs) {
     if (!("args" in log)) continue;
     const student = String(log.args[0]);
+    const label = resolveStudentLabel(student, labelMap);
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "StudentRegistry",
       eventName: "StudentRestored",
-      summary: `Authorization restored for ${shortenAddress(student)}`,
+      summary: `Authorization restored for ${label}`,
       actor: student,
       blockNumber: log.blockNumber,
       timestamp: Number(log.args[1]),

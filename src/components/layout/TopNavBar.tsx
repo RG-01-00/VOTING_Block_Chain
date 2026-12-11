@@ -17,13 +17,13 @@ import { VoteChainLogo } from "../common/VoteChainLogo";
 import { useBlockchain } from "../../context/BlockchainContext";
 import { useTheme } from "../../context/ThemeContext";
 import type { UserRole } from "../../types/votechain";
-import { shortenAddress } from "../../utils/format";
 
 interface TopNavBarProps {
   menuOpen: boolean;
   onToggleMenu: () => void;
   menuButtonRef: RefObject<HTMLButtonElement | null>;
   userRole: UserRole;
+  identityLabel: string;
 }
 
 export function getRoleDisplayMeta(role: UserRole) {
@@ -62,6 +62,7 @@ export function TopNavBar({
   onToggleMenu,
   menuButtonRef,
   userRole,
+  identityLabel,
 }: TopNavBarProps) {
   const {
     expectedNetworkLabel,
@@ -79,7 +80,7 @@ export function TopNavBar({
     getRoleDisplayMeta(userRole);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/70 dark:bg-[#050814]/85">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 dark:border-slate-800/70 dark:bg-[#050814]/95">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Brand Mark */}
         <Link
@@ -92,7 +93,7 @@ export function TopNavBar({
           </span>
         </Link>
 
-        {/* Right Controls: Live Role & Wallet Indicator, Theme Switcher, Wallet Controls, Hamburger */}
+        {/* Right Controls */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {isWrongNetwork ? (
             <button
@@ -111,7 +112,7 @@ export function TopNavBar({
                 <RoleIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>{userRole}</span>
               </span>
-              {walletAddress && (
+              {walletAddress && identityLabel && identityLabel !== userRole && (
                 <>
                   <span
                     className="text-slate-300 dark:text-slate-600"
@@ -120,7 +121,7 @@ export function TopNavBar({
                     ·
                   </span>
                   <span className="font-mono text-slate-700 dark:text-slate-200 tabular-nums">
-                    {shortenAddress(walletAddress)}
+                    {identityLabel}
                   </span>
                 </>
               )}
@@ -150,12 +151,12 @@ export function TopNavBar({
                 type="button"
                 onClick={() => void switchWallet()}
                 disabled={isConnecting}
-                title={`Switch MetaMask account (current: ${walletAddress})`}
+                title="Switch MetaMask account"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-60 dark:border-blue-500/35 dark:bg-[#0F172A] dark:text-blue-200 dark:hover:border-blue-400/60 dark:hover:bg-[#162038] whitespace-nowrap shrink-0"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                <span className="font-mono md:hidden tabular-nums">
-                  {shortenAddress(walletAddress)}
+                <span className="md:hidden">
+                  {isConnecting ? "Switching..." : "Switch"}
                 </span>
                 <span className="hidden md:inline">
                   {isConnecting ? "Switching..." : "Switch Wallet"}
@@ -164,7 +165,7 @@ export function TopNavBar({
               <button
                 type="button"
                 onClick={() => void disconnectWallet()}
-                title={`Disconnect wallet ${walletAddress}`}
+                title="Disconnect wallet"
                 aria-label="Disconnect wallet"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-[#162038] whitespace-nowrap shrink-0"
               >

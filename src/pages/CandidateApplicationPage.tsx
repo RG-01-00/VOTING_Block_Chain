@@ -16,6 +16,11 @@ import {
   EmptyState,
   ErrorBanner,
 } from "../components/common/FeedbackPrimitives";
+import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
 import { formatTimestamp } from "../utils/format";
 
 export function CandidateApplicationPage({
@@ -77,7 +82,7 @@ export function CandidateApplicationPage({
         <BackButton fallbackTo="/elections" label="Back" />
       </div>
 
-      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+      <RevealSection className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
         <div className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
           <Award className="h-4 w-4" />
           <span>Candidacy Onboarding</span>
@@ -86,9 +91,9 @@ export function CandidateApplicationPage({
           Candidate Applications
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Approved students can apply to stand as candidates in upcoming Draft elections before voting is published. An administrator reviews each application and optional CV before adding approved candidates to the official ballot.
+          Approved students can apply for elections currently open for candidates before voting is published.
         </p>
-      </div>
+      </RevealSection>
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -122,8 +127,8 @@ export function CandidateApplicationPage({
         <div className="space-y-8">
           {openForApplications.length === 0 ? (
             <EmptyState
-              title="No elections currently accepting candidate applications"
-              description="Candidate applications are open while an election is in Draft status prior to administrator publication. Published, active, or ended elections no longer accept new candidates."
+              title="No elections currently open for candidate applications"
+              description="Candidate applications are accepted before an election is published by an administrator."
               action={
                 <Link
                   to="/elections"
@@ -205,48 +210,47 @@ export function CandidateApplicationPage({
                 description="When you apply to run in an election, its review status will appear here."
               />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <StaggerGrid className="grid gap-4 sm:grid-cols-2">
                 {allWalletApplications.map((app) => {
                   const election = data.elections.find(
                     (e) => e.id === app.electionId
                   );
                   return (
-                    <div
-                      key={`${app.electionId}-${app.applicant}`}
-                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          Election #{app.electionId}
-                        </span>
-                        <CandidateApplicationStatusText status={app.status} />
+                    <StaggerItem key={`${app.electionId}-${app.applicant}`}>
+                      <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs space-y-3 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                            Election #{app.electionId}
+                          </span>
+                          <CandidateApplicationStatusText status={app.status} />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-slate-950 dark:text-slate-100">
+                            {election ? election.title : `Election #${app.electionId}`}
+                          </p>
+                          <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                            Ballot Name: {app.name}
+                          </p>
+                          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                            {app.description}
+                          </p>
+                        </div>
+                        <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-[11px] text-slate-500 dark:border-slate-800/70">
+                          <span className="font-mono tabular-nums">
+                            Updated {formatTimestamp(app.updatedAt)}
+                          </span>
+                          <Link
+                            to={`/elections/${app.electionId}`}
+                            className="font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                          >
+                            View Election
+                          </Link>
+                        </div>
                       </div>
-                      <div className="space-y-1">
-                        <p className="text-sm font-semibold text-slate-950 dark:text-slate-100">
-                          {election ? election.title : `Election #${app.electionId}`}
-                        </p>
-                        <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
-                          Ballot Name: {app.name}
-                        </p>
-                        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                          {app.description}
-                        </p>
-                      </div>
-                      <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-[11px] text-slate-500 dark:border-slate-800/70">
-                        <span className="font-mono tabular-nums">
-                          Updated {formatTimestamp(app.updatedAt)}
-                        </span>
-                        <Link
-                          to={`/elections/${app.electionId}`}
-                          className="font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                        >
-                          View Election
-                        </Link>
-                      </div>
-                    </div>
+                    </StaggerItem>
                   );
                 })}
-              </div>
+              </StaggerGrid>
             )}
           </div>
         </div>

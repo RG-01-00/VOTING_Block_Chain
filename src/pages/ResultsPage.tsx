@@ -27,10 +27,14 @@ import {
   ErrorBanner,
 } from "../components/common/FeedbackPrimitives";
 import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
+import {
   formatTimestamp,
   getStoredElectionLabel,
   parseBlockchainError,
-  shortenAddress,
 } from "../utils/format";
 
 const CHART_COLORS = [
@@ -65,9 +69,9 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
     requestedId || null
   );
 
-  const [lookupAddress, setLookupAddress] = useState("");
+  const [lookupQuery, setLookupQuery] = useState("");
   const [lookupResult, setLookupResult] = useState<{
-    address: string;
+    identity: string;
     hasVoted: boolean;
     candidateId: number;
   } | null>(null);
@@ -106,8 +110,18 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
   const handleVoterLookup = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedElection || !readProvider) return;
-    if (!isAddress(lookupAddress.trim())) {
-      setLookupError("Enter a valid Ethereum wallet address.");
+    const trimmed = lookupQuery.trim();
+    if (!trimmed) {
+      setLookupError("Enter a Student ID (e.g. STU-2026-0412).");
+      return;
+    }
+
+    const mappedWallet = data.walletByStudentId[trimmed.toUpperCase()];
+    const targetAddress = mappedWallet || (isAddress(trimmed) ? trimmed : "");
+
+    if (!targetAddress) {
+      setLookupResult(null);
+      setLookupError(`No registered student found for "${trimmed}".`);
       return;
     }
 
@@ -117,10 +131,12 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
       const res = await lookupVoterChoice(
         readProvider,
         selectedElection.id,
-        lookupAddress.trim()
+        targetAddress
       );
       setLookupResult({
-        address: lookupAddress.trim(),
+        identity: mappedWallet
+          ? trimmed.toUpperCase()
+          : data.resolveIdentity(targetAddress),
         hasVoted: res.hasVoted,
         candidateId: res.candidateId,
       });
@@ -158,7 +174,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
         <BackButton fallbackTo="/elections" label="Back" />
       </div>
 
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800/80">
+      <RevealSection className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800/80">
         <div className="space-y-2">
           <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
             On-Chain Analytics
@@ -167,14 +183,10 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
             Results & Analytics
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Real-time candidate vote totals and public voter verification computed directly from{" "}
-            <code className="font-mono text-slate-800 dark:text-slate-300">
-              Voting.sol
-            </code>
-            .
+            Real-time candidate vote totals and Student ID verification directly from the ledger.
           </p>
         </div>
-      </div>
+      </RevealSection>
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -232,7 +244,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
           {selectedElection && (
             <div className="space-y-8">
               {/* Summary Strip */}
-              <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+              <RevealSection className="grid gap-4 rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs sm:grid-cols-4 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                 <div className="space-y-1">
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Effective State
@@ -241,7 +253,6 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     state={selectedElection.state.effectiveStatus}
                   />
                   <p className="text-[11px] text-slate-500">
-                    Stored:{" "}
                     {getStoredElectionLabel(selectedElection.state.storedStatus)}
                   </p>
                 </div>
@@ -277,11 +288,11 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     {formatTimestamp(selectedElection.endTime)}
                   </p>
                 </div>
-              </div>
+              </RevealSection>
 
               {selectedElection.state.activePastEndTime && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/15 dark:text-amber-200">
-                  Note: This election is still marked <strong>Active</strong> in contract storage, but its scheduled end timestamp has passed. Voting is closed on-chain while awaiting administrator finalization.
+                  Voting window ended — awaiting administrator finalization.
                 </div>
               )}
 
@@ -289,11 +300,12 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
               {selectedElection.candidates.length === 0 ? (
                 <EmptyState
                   title="No approved candidates registered for this election"
-                  description="Vote distribution charts will render once approved candidates are added."
+                  description="Vote distribution charts will render once candidates are approved."
                 />
               ) : (
-                <div className="grid gap-6 lg:grid-cols-12">
-                  <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                <StaggerGrid className="grid gap-6 lg:grid-cols-12">
+                  <StaggerItem className="lg:col-span-7">
+                  <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                     <h2 className="mb-4 text-sm font-semibold text-slate-950 dark:text-slate-100">
                       Votes by Candidate
                     </h2>
@@ -334,14 +346,16 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                       </ResponsiveContainer>
                     </div>
                   </div>
+                  </StaggerItem>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                  <StaggerItem className="lg:col-span-5">
+                  <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                     <h2 className="mb-4 text-sm font-semibold text-slate-950 dark:text-slate-100">
                       Vote Share Distribution
                     </h2>
                     {selectedElection.totalVotes === 0 ? (
                       <div className="flex h-72 items-center justify-center text-center text-xs text-slate-500 dark:text-slate-400">
-                        No votes have been cast in this election yet.
+                        No votes cast yet.
                       </div>
                     ) : (
                       <div className="h-72 w-full">
@@ -372,11 +386,12 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                       </div>
                     )}
                   </div>
-                </div>
+                  </StaggerItem>
+                </StaggerGrid>
               )}
 
               {/* Tabular Results Breakdown */}
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+              <RevealSection className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                 <div className="border-b border-slate-200 px-6 py-4 dark:border-slate-800/80">
                   <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-100">
                     Candidate Tally Table
@@ -432,16 +447,16 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </RevealSection>
 
               {/* Public On-Chain Ballot Verification Lookup */}
-              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+              <RevealSection className="rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                 <div className="space-y-1">
                   <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-100">
                     Public Voter Verification Lookup
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Because VoteChain ballots are publicly verifiable (non-anonymous), anyone can verify whether an address voted and which candidate ID was recorded on-chain.
+                    Verify whether a Student ID voted and which candidate was recorded on-chain.
                   </p>
                 </div>
 
@@ -453,9 +468,9 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                     <input
                       type="text"
-                      value={lookupAddress}
-                      onChange={(e) => setLookupAddress(e.target.value)}
-                      placeholder="Enter student wallet address (0x...)"
+                      value={lookupQuery}
+                      onChange={(e) => setLookupQuery(e.target.value)}
+                      placeholder="Enter Student ID (e.g. STU-2026-0412)"
                       className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pr-4 pl-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
                     />
                   </div>
@@ -464,7 +479,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     disabled={lookupLoading}
                     className="rounded-lg bg-[#2563EB] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50 whitespace-nowrap"
                   >
-                    {lookupLoading ? "Checking..." : "Verify Address"}
+                    {lookupLoading ? "Checking..." : "Verify Student ID"}
                   </button>
                 </form>
 
@@ -476,7 +491,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
 
                 {lookupResult && (
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 font-mono tabular-nums dark:border-slate-800 dark:bg-[#070B17] dark:text-slate-300">
-                    {shortenAddress(lookupResult.address, 6)}:{" "}
+                    {lookupResult.identity}:{" "}
                     {lookupResult.hasVoted ? (
                       <span className="text-emerald-700 dark:text-emerald-400">
                         Voted for Candidate #{lookupResult.candidateId}
@@ -488,7 +503,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     )}
                   </div>
                 )}
-              </div>
+              </RevealSection>
             </div>
           )}
         </>

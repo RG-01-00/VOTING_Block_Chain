@@ -102,6 +102,7 @@ export interface TransactionReceiptSummary {
   gasUsed: string;
   timestamp: number;
   description: string;
+  createdElectionId?: number;
 }
 
 export interface OnChainActivityItem {

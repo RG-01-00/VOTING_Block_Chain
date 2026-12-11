@@ -78,7 +78,7 @@ export function ElectionCard({
       aria-label={`Open election #${election.id}: ${election.title}`}
       onClick={openDetails}
       onKeyDown={handleCardKeyDown}
-      className="group flex cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs transition-all hover:-translate-y-0.5 hover:border-blue-400/70 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none dark:hover:border-blue-500/60 dark:hover:bg-[#0E1629]"
+      className="group flex flex-1 cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs transition-all hover:-translate-y-0.5 hover:border-blue-400/70 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none dark:hover:border-blue-500/60 dark:hover:bg-[#0E1629]"
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">

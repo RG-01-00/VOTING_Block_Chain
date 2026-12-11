@@ -84,9 +84,9 @@ export function getCandidateApplicationStatusLabel(
 export function getEffectiveElectionLabel(state: EffectiveElectionState): string {
   switch (state) {
     case EffectiveElectionState.Created:
-      return "Draft";
+      return "Open for Candidates";
     case EffectiveElectionState.Scheduled:
-      return "Scheduled";
+      return "Upcoming";
     case EffectiveElectionState.Open:
       return "Open";
     case EffectiveElectionState.Expired:
@@ -96,6 +96,25 @@ export function getEffectiveElectionLabel(state: EffectiveElectionState): string
     default:
       return "Unknown";
   }
+}
+
+export function resolveStudentLabel(
+  address: string | null | undefined,
+  studentIdByWallet?: Record<string, string>,
+  adminAddresses?: Array<string | null | undefined>
+): string {
+  if (!address) return "Guest";
+  const lower = address.toLowerCase();
+  if (
+    adminAddresses?.some(
+      (adminAddr) => adminAddr && adminAddr.toLowerCase() === lower
+    )
+  ) {
+    return "Administrator";
+  }
+  const studentId = studentIdByWallet?.[lower];
+  if (studentId) return studentId;
+  return "Unregistered Student";
 }
 
 export function getStoredElectionLabel(status: ElectionStatus): string {

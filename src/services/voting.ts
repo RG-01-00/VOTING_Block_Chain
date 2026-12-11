@@ -12,7 +12,7 @@ import {
 } from "../types/votechain";
 import { DEPLOYMENT_CONFIG } from "./config";
 import { getVotingContract, verifyContractDeployed } from "./blockchain";
-import { shortenAddress } from "../utils/format";
+import { resolveStudentLabel } from "../utils/format";
 
 function mapCandidate(raw: {
   id: bigint | number;
@@ -263,7 +263,8 @@ export async function approveCandidateApplicationTx(
   signer: Signer,
   electionId: number,
   applicantAddress: string,
-  onPending?: (txHash: string) => void
+  onPending?: (txHash: string) => void,
+  applicantLabel?: string
 ): Promise<TransactionReceiptSummary> {
   const contract = getVotingContract(signer);
   const tx = await contract.approveCandidateApplication(
@@ -277,7 +278,7 @@ export async function approveCandidateApplicationTx(
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
-    description: `Approved candidate application from ${shortenAddress(applicantAddress)} for Election #${electionId}`,
+    description: `Approved candidate application (${applicantLabel || "student"}) for Election #${electionId}`,
   };
 }
 
@@ -285,7 +286,8 @@ export async function rejectCandidateApplicationTx(
   signer: Signer,
   electionId: number,
   applicantAddress: string,
-  onPending?: (txHash: string) => void
+  onPending?: (txHash: string) => void,
+  applicantLabel?: string
 ): Promise<TransactionReceiptSummary> {
   const contract = getVotingContract(signer);
   const tx = await contract.rejectCandidateApplication(
@@ -299,7 +301,7 @@ export async function rejectCandidateApplicationTx(
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
-    description: `Rejected candidate application from ${shortenAddress(applicantAddress)} for Election #${electionId}`,
+    description: `Rejected candidate application (${applicantLabel || "student"}) for Election #${electionId}`,
   };
 }
 
@@ -320,12 +322,30 @@ export async function createElectionTx(
   );
   if (onPending) onPending(tx.hash);
   const receipt = await tx.wait();
+
+  let createdElectionId: number | undefined;
+  for (const log of receipt.logs ?? []) {
+    try {
+      const parsed = contract.interface.parseLog({
+        topics: [...log.topics],
+        data: log.data,
+      });
+      if (parsed?.name === "ElectionCreated") {
+        createdElectionId = Number(parsed.args[0]);
+        break;
+      }
+    } catch {
+      // Ignore unrelated logs
+    }
+  }
+
   return {
     hash: receipt.hash,
     blockNumber: Number(receipt.blockNumber),
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
     description: `Created election "${title.trim()}"`,
+    createdElectionId,
   };
 }
 
@@ -396,6 +416,8 @@ export async function fetchVotingEvents(
     applicantFilter?: string | null;
     includeAdminEvents?: boolean;
     skipVerification?: boolean;
+    studentIdByWallet?: Record<string, string>;
+    adminAddresses?: Array<string | null | undefined>;
   }
 ): Promise<OnChainActivityItem[]> {
   if (!options?.skipVerification) {
@@ -409,6 +431,8 @@ export async function fetchVotingEvents(
   const voterFilter = options?.voterFilter || null;
   const applicantFilter = options?.applicantFilter ?? voterFilter;
   const includeAdmin = options?.includeAdminEvents ?? false;
+  const studentIdByWallet = options?.studentIdByWallet;
+  const adminAddresses = options?.adminAddresses;
 
   const queries = [
     contract.queryFilter(
@@ -483,11 +507,16 @@ export async function fetchVotingEvents(
     const candidateId = Number(log.args[1]);
     const voter = String(log.args[2]);
     const ts = Number(log.args[3]);
+    const voterLabel = resolveStudentLabel(
+      voter,
+      studentIdByWallet,
+      adminAddresses
+    );
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "Voting",
       eventName: "VoteCast",
-      summary: `${shortenAddress(voter)} voted for Candidate #${candidateId} in Election #${electionId}`,
+      summary: `${voterLabel} voted for Candidate #${candidateId} in Election #${electionId}`,
       actor: voter,
       blockNumber: log.blockNumber,
       timestamp: ts,
@@ -503,11 +532,16 @@ export async function fetchVotingEvents(
     const applicant = String(log.args[1]);
     const name = String(log.args[2]);
     const ts = Number(log.args[3]);
+    const applicantLabel = resolveStudentLabel(
+      applicant,
+      studentIdByWallet,
+      adminAddresses
+    );
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "Voting",
       eventName: "CandidateApplicationSubmitted",
-      summary: `${shortenAddress(applicant)} applied as "${name}" in Election #${electionId}`,
+      summary: `${applicantLabel} applied as "${name}" in Election #${electionId}`,
       actor: applicant,
       blockNumber: log.blockNumber,
       timestamp: ts,
@@ -523,11 +557,16 @@ export async function fetchVotingEvents(
     const candidateId = Number(log.args[2]);
     const name = String(log.args[3]);
     const ts = Number(log.args[4]);
+    const applicantLabel = resolveStudentLabel(
+      applicant,
+      studentIdByWallet,
+      adminAddresses
+    );
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "Voting",
       eventName: "CandidateApplicationApproved",
-      summary: `Approved "${name}" (#${candidateId}) from ${shortenAddress(applicant)} in Election #${electionId}`,
+      summary: `Approved "${name}" (#${candidateId}) for ${applicantLabel} in Election #${electionId}`,
       actor: applicant,
       blockNumber: log.blockNumber,
       timestamp: ts,
@@ -542,11 +581,16 @@ export async function fetchVotingEvents(
     const electionId = Number(log.args[0]);
     const applicant = String(log.args[1]);
     const ts = Number(log.args[2]);
+    const applicantLabel = resolveStudentLabel(
+      applicant,
+      studentIdByWallet,
+      adminAddresses
+    );
     items.push({
       id: `${log.transactionHash}-${log.index}`,
       source: "Voting",
       eventName: "CandidateApplicationRejected",
-      summary: `Rejected candidate application from ${shortenAddress(applicant)} in Election #${electionId}`,
+      summary: `Rejected candidate application (${applicantLabel}) in Election #${electionId}`,
       actor: applicant,
       blockNumber: log.blockNumber,
       timestamp: ts,

@@ -15,9 +15,18 @@ import {
   RegistrationStatusText,
   TransactionStatusPanel,
 } from "../components/common/FeedbackPrimitives";
-import { formatTimestamp, shortenAddress } from "../utils/format";
+import { RevealSection } from "../components/common/MotionPrimitives";
+import { formatTimestamp } from "../utils/format";
 
-export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
+interface RegistrationPageProps {
+  data: VoteChainOverviewState;
+  onRegistrationCompleted?: (studentId: string) => void;
+}
+
+export function RegistrationPage({
+  data,
+  onRegistrationCompleted,
+}: RegistrationPageProps) {
   const {
     config,
     configErrors,
@@ -44,28 +53,33 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
   const status = student?.status ?? RegistrationStatus.None;
   const canSubmitForm =
     status === RegistrationStatus.None || status === RegistrationStatus.Rejected;
+  const identityLabel = student?.studentId || data.resolveIdentity(walletAddress);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!signer) return;
 
-    if (!fullName.trim()) {
+    const cleanName = fullName.trim();
+    const cleanId = studentId.trim();
+
+    if (!cleanName) {
       setValidationError("Full student name is required.");
       return;
     }
-    if (!studentId.trim()) {
+    if (!cleanId) {
       setValidationError("University student ID is required.");
       return;
     }
 
     setValidationError(null);
     const result = await txRunner.execute("Registration Request", (onPending) =>
-      submitRegistrationRequest(signer, fullName, studentId, onPending)
+      submitRegistrationRequest(signer, cleanName, cleanId, onPending)
     );
     if (result) {
       setFullName("");
       setStudentId("");
       data.reload();
+      onRegistrationCompleted?.(cleanId);
     }
   };
 
@@ -75,7 +89,7 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
         <BackButton fallbackTo="/" label="Back" />
       </div>
 
-      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+      <RevealSection className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
         <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
           Voter Eligibility
         </p>
@@ -83,13 +97,9 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
           Student Registration
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Submit your wallet address and academic identifier to{" "}
-          <code className="font-mono text-slate-800 dark:text-slate-300">
-            StudentRegistry.sol
-          </code>
-          . Administrator approval unlocks both voting access and candidate applications.
+          Submit your full name and Student ID. Administrator approval unlocks voting and candidate applications.
         </p>
-      </div>
+      </RevealSection>
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -112,7 +122,7 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
       ) : !walletAddress ? (
         <EmptyState
           title="Connect MetaMask to Register"
-          description="Your Ethereum wallet address serves as your verifiable voter identity. Connect MetaMask to view your registration status or submit a new request."
+          description="Connect your MetaMask account to check your registration status or submit your Student ID."
           action={
             <button
               type="button"
@@ -137,14 +147,14 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
       ) : (
         <div className="space-y-6">
           {/* Current Status Card */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+          <RevealSection className="rounded-2xl border border-slate-200 bg-white/95 p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Connected Wallet
+                  Student Identity
                 </p>
                 <p className="font-mono text-sm text-slate-900 dark:text-slate-100 tabular-nums">
-                  {shortenAddress(walletAddress, 8)}
+                  {identityLabel}
                 </p>
               </div>
               <RegistrationStatusText status={status} />
@@ -183,7 +193,7 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
               <div className="flex flex-col gap-4 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
                 <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  Your wallet is approved to vote and apply as a candidate.
+                  Approved to vote and apply as a candidate.
                 </span>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link
@@ -206,114 +216,112 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
 
             {status === RegistrationStatus.Pending && (
               <p className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-amber-800 dark:border-slate-800/80 dark:text-amber-300/90">
-                Your registration request is queued on-chain for administrator review. Pending students cannot vote or apply as candidates until approved.
+                Awaiting administrator approval before voting or applying as a candidate.
               </p>
             )}
 
             {status === RegistrationStatus.Rejected && (
               <p className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-rose-700 dark:border-slate-800/80 dark:text-rose-300/90">
-                Your previous registration request was rejected and your claimed Student ID was released. You may submit a new registration request below with corrected details.
+                Previous request was rejected. Submit corrected details below.
               </p>
             )}
 
             {status === RegistrationStatus.Revoked && (
               <p className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-rose-700 dark:border-slate-800/80 dark:text-rose-300/90">
-                Your wallet authorization has been revoked by the administrator. Revoked wallets cannot vote or self-re-register and must be explicitly restored by an administrator.
+                Authorization revoked by administrator. Contact an administrator to restore access.
               </p>
             )}
-          </div>
+          </RevealSection>
 
           {/* Registration / Resubmission Form */}
           {canSubmitForm && (
-            <form
-              onSubmit={(e) => void handleSubmit(e)}
-              className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-            >
-              <div className="space-y-1">
-                <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
-                  {status === RegistrationStatus.Rejected
-                    ? "Submit Updated Registration Request"
-                    : "Submit Registration Request"}
-                </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Provide your official full name and academic student identifier.
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="student-name"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    Full Name
-                  </label>
-                  <input
-                    id="student-name"
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Nadia Benali"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="student-id"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    Student ID
-                  </label>
-                  <input
-                    id="student-id"
-                    type="text"
-                    value={studentId}
-                    onChange={(e) => setStudentId(e.target.value)}
-                    placeholder="e.g. STU-2026-0412"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-400">
-                <div className="flex items-start gap-2.5">
-                  <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                  <p>
-                    <strong>Public On-Chain Record:</strong> Your wallet address, full name, and student ID are stored in{" "}
-                    <code className="font-mono text-slate-800 dark:text-slate-300">
-                      StudentRegistry
-                    </code>{" "}
-                    and emitted in public blockchain events.
+            <RevealSection delay={0.05}>
+              <form
+                onSubmit={(e) => void handleSubmit(e)}
+                className="rounded-2xl border border-slate-200 bg-white/95 p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none"
+              >
+                <div className="space-y-1">
+                  <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                    {status === RegistrationStatus.Rejected
+                      ? "Resubmit Registration Request"
+                      : "Submit Registration Request"}
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Enter your official full name and university Student ID.
                   </p>
                 </div>
-              </div>
 
-              {validationError && (
-                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                  {validationError}
-                </p>
-              )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="student-name"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Full Name
+                    </label>
+                    <input
+                      id="student-name"
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Nadia Benali"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="student-id"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Student ID
+                    </label>
+                    <input
+                      id="student-id"
+                      type="text"
+                      value={studentId}
+                      onChange={(e) => setStudentId(e.target.value)}
+                      placeholder="e.g. STU-2026-0412"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
+                    />
+                  </div>
+                </div>
 
-              <TransactionStatusPanel
-                phase={txRunner.phase}
-                pendingHash={txRunner.pendingHash}
-                receipt={txRunner.receipt}
-                errorMessage={txRunner.errorMessage}
-                onDismiss={txRunner.reset}
-              />
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-400">
+                  <div className="flex items-start gap-2.5">
+                    <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                    <p>
+                      Your name and Student ID are recorded on-chain for voter verification.
+                    </p>
+                  </div>
+                </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={txRunner.isBusy}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-50"
-                >
-                  {txRunner.isBusy
-                    ? "Submitting Request..."
-                    : "Submit Registration"}
-                </button>
-              </div>
-            </form>
+                {validationError && (
+                  <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {validationError}
+                  </p>
+                )}
+
+                <TransactionStatusPanel
+                  phase={txRunner.phase}
+                  pendingHash={txRunner.pendingHash}
+                  receipt={txRunner.receipt}
+                  errorMessage={txRunner.errorMessage}
+                  onDismiss={txRunner.reset}
+                />
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={txRunner.isBusy}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-50"
+                  >
+                    {txRunner.isBusy
+                      ? "Submitting Request..."
+                      : "Submit Registration"}
+                  </button>
+                </div>
+              </form>
+            </RevealSection>
           )}
         </div>
       )}

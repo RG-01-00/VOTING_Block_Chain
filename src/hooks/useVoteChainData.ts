@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBlockchain } from "../context/BlockchainContext";
 import {
   fetchAllCandidateApplications,
@@ -20,7 +20,7 @@ import {
   type StudentRecord,
   type UserRole,
 } from "../types/votechain";
-import { parseBlockchainError } from "../utils/format";
+import { parseBlockchainError, resolveStudentLabel } from "../utils/format";
 
 export interface VoteChainOverviewState {
   loading: boolean;
@@ -33,6 +33,11 @@ export interface VoteChainOverviewState {
   applicantCount: number;
   currentStudent: StudentRecord | null;
   isCurrentRegistered: boolean;
+  studentDirectory: StudentRecord[];
+  studentByWallet: Record<string, StudentRecord>;
+  studentIdByWallet: Record<string, string>;
+  walletByStudentId: Record<string, string>;
+  resolveIdentity: (wallet?: string | null) => string;
   elections: ElectionRecord[];
   walletVotes: Record<number, { hasVoted: boolean; candidateId: number }>;
   walletCandidateApps: Record<number, CandidateApplicationRecord>;
@@ -59,6 +64,7 @@ export function useVoteChainData(): VoteChainOverviewState {
     null
   );
   const [isCurrentRegistered, setIsCurrentRegistered] = useState(false);
+  const [studentDirectory, setStudentDirectory] = useState<StudentRecord[]>([]);
   const [elections, setElections] = useState<ElectionRecord[]>([]);
   const [walletVotes, setWalletVotes] = useState<
     Record<number, { hasVoted: boolean; candidateId: number }>
@@ -79,6 +85,7 @@ export function useVoteChainData(): VoteChainOverviewState {
       setLoading(false);
       setError(nextError);
       setElections([]);
+      setStudentDirectory([]);
       setCurrentStudent(null);
       setIsCurrentRegistered(false);
       setWalletVotes({});
@@ -103,7 +110,6 @@ export function useVoteChainData(): VoteChainOverviewState {
         return;
       }
 
-      // Wait for BlockchainContext startup deployment verification before querying contracts
       if (connectionStatus === "connecting") {
         setLoading(true);
         return;
@@ -117,11 +123,14 @@ export function useVoteChainData(): VoteChainOverviewState {
       setWalletCandidateApps({});
 
       try {
-        const [regOverview, votingData] = await Promise.all([
+        const [regOverview, votingData, allStudentsResult] = await Promise.all([
           fetchRegistryOverview(readProvider, walletAddress, {
             skipVerification: true,
           }),
           fetchAllElections(readProvider, { skipVerification: true }),
+          fetchAllStudents(readProvider, { skipVerification: true }).catch(
+            () => [] as StudentRecord[]
+          ),
         ]);
 
         const electionIds = votingData.elections.map((e) => e.id);
@@ -155,6 +164,7 @@ export function useVoteChainData(): VoteChainOverviewState {
         setApplicantCount(regOverview.applicantCount);
         setCurrentStudent(regOverview.currentStudent);
         setIsCurrentRegistered(regOverview.isCurrentRegistered);
+        setStudentDirectory(allStudentsResult);
         setElections(votingData.elections);
         setWalletVotes(voteMap);
         setWalletCandidateApps(appsMap);
@@ -210,6 +220,40 @@ export function useVoteChainData(): VoteChainOverviewState {
     }
   }
 
+  const { studentByWallet, studentIdByWallet, walletByStudentId } = useMemo(() => {
+    const byWallet: Record<string, StudentRecord> = {};
+    const idByWallet: Record<string, string> = {};
+    const walletById: Record<string, string> = {};
+
+    for (const s of studentDirectory) {
+      if (!s.wallet) continue;
+      const lower = s.wallet.toLowerCase();
+      byWallet[lower] = s;
+      if (s.studentId) {
+        idByWallet[lower] = s.studentId;
+        walletById[s.studentId.trim().toUpperCase()] = s.wallet;
+      }
+    }
+    if (walletAddress && currentStudent?.studentId) {
+      const lower = walletAddress.toLowerCase();
+      byWallet[lower] = currentStudent;
+      idByWallet[lower] = currentStudent.studentId;
+      walletById[currentStudent.studentId.trim().toUpperCase()] = walletAddress;
+    }
+
+    return {
+      studentByWallet: byWallet,
+      studentIdByWallet: idByWallet,
+      walletByStudentId: walletById,
+    };
+  }, [studentDirectory, walletAddress, currentStudent]);
+
+  const resolveIdentity = useCallback(
+    (wallet?: string | null) =>
+      resolveStudentLabel(wallet, studentIdByWallet, [registryAdmin, votingAdmin]),
+    [studentIdByWallet, registryAdmin, votingAdmin]
+  );
+
   return {
     loading,
     error,
@@ -221,6 +265,11 @@ export function useVoteChainData(): VoteChainOverviewState {
     applicantCount,
     currentStudent,
     isCurrentRegistered,
+    studentDirectory,
+    studentByWallet,
+    studentIdByWallet,
+    walletByStudentId,
+    resolveIdentity,
     elections,
     walletVotes,
     walletCandidateApps,
@@ -330,12 +379,19 @@ export function useAdminCandidateApplications(
   return { applications, loading, error };
 }
 
-export function useAdminAuditEvents(enabled: boolean) {
+export function useAdminAuditEvents(
+  enabled: boolean,
+  studentIdByWallet?: Record<string, string>,
+  adminAddresses?: Array<string | null | undefined>
+) {
   const { isConfigured, connectionStatus, readProvider, refreshCounter } =
     useBlockchain();
   const [events, setEvents] = useState<OnChainActivityItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const directoryKey = studentIdByWallet
+    ? Object.keys(studentIdByWallet).length
+    : 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -355,12 +411,17 @@ export function useAdminAuditEvents(enabled: boolean) {
       setError(null);
       try {
         const [regEvents, voteEvents] = await Promise.all([
-          fetchRegistryEvents(readProvider, null, { skipVerification: true }),
+          fetchRegistryEvents(readProvider, null, {
+            skipVerification: true,
+            studentIdByWallet,
+          }),
           fetchVotingEvents(readProvider, {
             voterFilter: null,
             applicantFilter: null,
             includeAdminEvents: true,
             skipVerification: true,
+            studentIdByWallet,
+            adminAddresses,
           }),
         ]);
         if (cancelled) return;
@@ -378,7 +439,15 @@ export function useAdminAuditEvents(enabled: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [enabled, isConfigured, connectionStatus, readProvider, refreshCounter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    enabled,
+    isConfigured,
+    connectionStatus,
+    readProvider,
+    refreshCounter,
+    directoryKey,
+  ]);
 
   return { events, loading, error };
 }

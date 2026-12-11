@@ -10,6 +10,11 @@ import { ElectionCard } from "../components/elections/ElectionCard";
 import { CandidateApplicationModal } from "../components/elections/CandidateApplicationModal";
 import { BackButton } from "../components/common/BackButton";
 import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
+import {
   CardSkeletonGrid,
   ElectionServiceStatus,
   EmptyState,
@@ -28,7 +33,7 @@ const FILTERS: { key: FilterValue; label: string }[] = [
   { key: "all", label: "All Elections" },
   { key: "open", label: "Active" },
   { key: "scheduled", label: "Upcoming" },
-  { key: "draft", label: "Draft" },
+  { key: "draft", label: "Open for Candidates" },
   { key: "expired", label: "Expired" },
   { key: "ended", label: "Completed" },
 ];
@@ -89,7 +94,7 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
         <BackButton fallbackTo="/" label="Back" />
       </div>
 
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-8 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800/80">
+      <RevealSection className="flex flex-col gap-4 border-b border-slate-200 pb-8 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800/80">
         <div className="space-y-2">
           <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
             Election Directory
@@ -98,13 +103,13 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
             Explore Elections
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Click any election card to open its full details, apply as a candidate, vote, or view results directly from the deployed Voting contract.
+            Select any election to view candidates, apply, vote, or inspect live results.
           </p>
         </div>
         <div className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
           {data.elections.length} total on-chain
         </div>
-      </div>
+      </RevealSection>
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -168,8 +173,8 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
               title="No matching elections found"
               description={
                 data.elections.length === 0
-                  ? "No elections have been created on the Voting contract yet."
-                  : "Adjust your search terms or status filter to view other elections."
+                  ? "No elections created yet."
+                  : "Adjust your search or status filter."
               }
               action={
                 data.elections.length > 0 ? (
@@ -187,22 +192,25 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
               }
             />
           ) : (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <StaggerGrid className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {filteredElections.map((election) => (
-                <ElectionCard
-                  key={election.id}
-                  election={election}
-                  isAdmin={data.isAdmin}
-                  walletVotedCandidateId={
-                    data.walletVotes[election.id]?.candidateId
-                  }
-                  candidateApplication={data.walletCandidateApps[election.id]}
-                  onApplyAsCandidate={(target) =>
-                    setApplyModalElection(target)
-                  }
-                />
+                <StaggerItem key={election.id} className="flex">
+                  <div className="flex-1 flex flex-col">
+                    <ElectionCard
+                      election={election}
+                      isAdmin={data.isAdmin}
+                      walletVotedCandidateId={
+                        data.walletVotes[election.id]?.candidateId
+                      }
+                      candidateApplication={data.walletCandidateApps[election.id]}
+                      onApplyAsCandidate={(target) =>
+                        setApplyModalElection(target)
+                      }
+                    />
+                  </div>
+                </StaggerItem>
               ))}
-            </div>
+            </StaggerGrid>
           )}
         </>
       )}

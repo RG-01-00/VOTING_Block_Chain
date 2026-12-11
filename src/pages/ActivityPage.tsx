@@ -17,10 +17,14 @@ import {
   RegistrationStatusText,
 } from "../components/common/FeedbackPrimitives";
 import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
+import {
   formatTimestamp,
   getExplorerTxUrl,
   parseBlockchainError,
-  shortenAddress,
   shortenHash,
 } from "../utils/format";
 
@@ -47,6 +51,8 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
 
+  const directoryKey = Object.keys(data.studentIdByWallet).length;
+
   // Strictly scoped to the connected wallet's own registration, candidate applications, and vote transactions
   useEffect(() => {
     let cancelled = false;
@@ -61,12 +67,15 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
         const [regEvents, voteEvents] = await Promise.all([
           fetchRegistryEvents(readProvider, walletAddress, {
             skipVerification: true,
+            studentIdByWallet: data.studentIdByWallet,
           }),
           fetchVotingEvents(readProvider, {
             voterFilter: walletAddress,
             applicantFilter: walletAddress,
             includeAdminEvents: false,
             skipVerification: true,
+            studentIdByWallet: data.studentIdByWallet,
+            adminAddresses: [data.registryAdmin, data.votingAdmin],
           }),
         ]);
         if (cancelled) return;
@@ -84,7 +93,8 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
     return () => {
       cancelled = true;
     };
-  }, [isConfigured, readProvider, walletAddress, refreshCounter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isConfigured, readProvider, walletAddress, refreshCounter, directoryKey]);
 
   const participatedElections = useMemo(
     () => data.elections.filter((e) => data.walletVotes[e.id]?.hasVoted),
@@ -122,7 +132,7 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
         <BackButton fallbackTo="/" label="Back" />
       </div>
 
-      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+      <RevealSection className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
         <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
           Personal Verifiable Receipts
         </p>
@@ -130,9 +140,9 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
           My On-Chain Activity
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Your connected wallet&apos;s own registration history, candidate applications, ballot receipts, and transaction hashes.
+          Your registration history, candidate applications, ballot receipts, and transaction hashes.
         </p>
-      </div>
+      </RevealSection>
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -177,14 +187,14 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
         />
       ) : (
         <div className="space-y-8">
-          {/* Wallet & Role Summary */}
-          <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+          {/* Identity & Role Summary */}
+          <RevealSection className="grid gap-4 rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs sm:grid-cols-4 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
             <div className="space-y-1">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Connected Wallet
+                Identity / Student ID
               </p>
               <p className="font-mono text-sm text-slate-900 dark:text-slate-100 tabular-nums">
-                {shortenAddress(walletAddress, 6)}
+                {data.resolveIdentity(walletAddress)}
               </p>
             </div>
             <div className="space-y-1">
@@ -215,7 +225,7 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                 {participatedElections.length}
               </p>
             </div>
-          </div>
+          </RevealSection>
 
           {/* Wallet Candidate Applications */}
           <div className="space-y-3">
@@ -238,35 +248,34 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                 }
               />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <StaggerGrid className="grid gap-4 sm:grid-cols-2">
                 {walletApplications.map((app) => {
                   const election = data.elections.find(
                     (e) => e.id === app.electionId
                   );
                   return (
-                    <div
-                      key={`${app.electionId}-${app.applicant}`}
-                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          Election #{app.electionId}
-                        </span>
-                        <CandidateApplicationStatusText status={app.status} />
+                    <StaggerItem key={`${app.electionId}-${app.applicant}`}>
+                      <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                            Election #{app.electionId}
+                          </span>
+                          <CandidateApplicationStatusText status={app.status} />
+                        </div>
+                        <p className="text-base font-semibold text-slate-950 dark:text-slate-100">
+                          {election ? election.title : `Election #${app.electionId}`}
+                        </p>
+                        <p className="text-xs text-slate-700 dark:text-slate-300">
+                          Ballot Name: <strong>{app.name}</strong>
+                        </p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                          {app.description}
+                        </p>
                       </div>
-                      <p className="text-base font-semibold text-slate-950 dark:text-slate-100">
-                        {election ? election.title : `Election #${app.electionId}`}
-                      </p>
-                      <p className="text-xs text-slate-700 dark:text-slate-300">
-                        Ballot Name: <strong>{app.name}</strong>
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
-                        {app.description}
-                      </p>
-                    </div>
+                    </StaggerItem>
                   );
                 })}
-              </div>
+              </StaggerGrid>
             )}
           </div>
 
@@ -289,39 +298,38 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                 }
               />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <StaggerGrid className="grid gap-4 sm:grid-cols-2">
                 {participatedElections.map((election) => {
                   const candId = data.walletVotes[election.id]?.candidateId;
                   const candidate = election.candidates.find(
                     (c) => c.id === candId
                   );
                   return (
-                    <div
-                      key={election.id}
-                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-                    >
-                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        <span>Election #{election.id}</span>
-                        <Link
-                          to={`/results?election=${election.id}`}
-                          className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-sans"
-                        >
-                          View Results
-                        </Link>
+                    <StaggerItem key={election.id}>
+                      <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                          <span>Election #{election.id}</span>
+                          <Link
+                            to={`/results?election=${election.id}`}
+                            className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-sans"
+                          >
+                            View Results
+                          </Link>
+                        </div>
+                        <p className="text-base font-semibold text-slate-950 dark:text-slate-100">
+                          {election.title}
+                        </p>
+                        <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                          Voted for:{" "}
+                          {candidate
+                            ? `${candidate.name} (Candidate #${candId})`
+                            : `Candidate #${candId}`}
+                        </p>
                       </div>
-                      <p className="text-base font-semibold text-slate-950 dark:text-slate-100">
-                        {election.title}
-                      </p>
-                      <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                        Voted for:{" "}
-                        {candidate
-                          ? `${candidate.name} (Candidate #${candId})`
-                          : `Candidate #${candId}`}
-                      </p>
-                    </div>
+                    </StaggerItem>
                   );
                 })}
-              </div>
+              </StaggerGrid>
             )}
           </div>
 

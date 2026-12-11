@@ -27,7 +27,12 @@ import {
   ErrorBanner,
   RegistrationStatusText,
 } from "../components/common/FeedbackPrimitives";
-import { shortenAddress } from "../utils/format";
+import {
+  HeroMotionBlock,
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
 
 interface OverviewPageProps {
   data: VoteChainOverviewState;
@@ -57,7 +62,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
   const upcomingElections = data.elections.filter(
     (e) => e.state.effectiveStatus === EffectiveElectionState.Scheduled
   );
-  const draftElections = data.elections.filter(
+  const openForCandidatesElections = data.elections.filter(
     (e) => e.state.effectiveStatus === EffectiveElectionState.Created
   );
   const completedElections = data.elections.filter(
@@ -76,13 +81,14 @@ export function OverviewPage({ data }: OverviewPageProps) {
       : data.elections.slice(0, 3);
 
   const regStatus = data.currentStudent?.status ?? RegistrationStatus.None;
+  const identityLabel = data.resolveIdentity(walletAddress);
 
   const workflowSteps = [
     {
       step: "01",
       title: "Student Registration",
       detail:
-        "Submit your full name and university student ID to StudentRegistry. Administrator approval unlocks voter and candidate eligibility.",
+        "Submit your name and Student ID. Administrator approval unlocks voting and candidate eligibility.",
       icon: UserCheck,
       to: "/register",
       action: "Open Registration",
@@ -91,16 +97,16 @@ export function OverviewPage({ data }: OverviewPageProps) {
       step: "02",
       title: "Candidate Application",
       detail:
-        "Approved students can apply to run in Draft elections before launch. Admins review applications and optional CVs before adding candidates.",
+        "Approved students apply to run while elections are open for candidates. Admins review applications.",
       icon: Award,
       to: "/apply",
       action: "Candidate Portal",
     },
     {
       step: "03",
-      title: "Vote in Active Elections",
+      title: "Cast Your Ballot",
       detail:
-        "Open any active election card, select an approved candidate, confirm your ballot dialog, and sign once with MetaMask.",
+        "Open any active election card, select an approved candidate, and sign once with MetaMask.",
       icon: Vote,
       to: "/elections",
       action: "Browse Elections",
@@ -109,7 +115,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
       step: "04",
       title: "Verify Results",
       detail:
-        "Audit live candidate totals, election lifecycle states, and your own transaction receipts directly from the ledger.",
+        "Audit live candidate totals and verify voter participation by Student ID on-chain.",
       icon: FileCheck2,
       to: "/results",
       action: "Inspect Results",
@@ -127,38 +133,42 @@ export function OverviewPage({ data }: OverviewPageProps) {
       key: "active",
       eyebrow: "Currently Accepting Ballots",
       title: "Active Elections",
+      note: null,
       elections: activeElections,
     },
     {
       key: "upcoming",
       eyebrow: "Published · Scheduled Start",
       title: "Upcoming Elections",
+      note: null,
       elections: upcomingElections,
     },
     {
-      key: "draft",
+      key: "open-candidates",
       eyebrow: "Pre-Launch · Candidate Applications Open",
-      title: "Draft Elections",
-      elections: draftElections,
+      title: "Open for Candidates",
+      note: "Voting is allowed once candidate entries are fulfilled and the administrator publishes this election.",
+      elections: openForCandidatesElections,
     },
     {
       key: "completed",
       eyebrow: "Voting Closed · Results Available",
       title: "Completed Elections",
+      note: null,
       elections: completedElections,
     },
   ].filter((section) => section.elections.length > 0);
 
   return (
-    <div className="divide-y divide-slate-200 dark:divide-slate-800/60">
-      {/* HERO SECTION — Dual-Theme Atmospheric Header */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#F8FAFC] via-[#EFF6FF] to-[#DBEAFE] dark:bg-[#030612] dark:from-[#030612] dark:via-[#030612] dark:to-[#030612]">
+    <div className="divide-y divide-slate-200/80 dark:divide-slate-800/60">
+      {/* HERO SECTION — Translucent over WebGL shader background */}
+      <section className="relative overflow-hidden bg-transparent">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 block dark:hidden"
           style={{
             background:
-              "radial-gradient(60% 68% at 14% 92%, rgba(59, 130, 246, 0.22) 0%, rgba(147, 197, 253, 0.12) 45%, rgba(248, 250, 252, 0) 78%)",
+              "radial-gradient(60% 68% at 14% 92%, rgba(59, 130, 246, 0.14) 0%, rgba(147, 197, 253, 0.08) 45%, rgba(248, 250, 252, 0) 78%)",
           }}
         />
         <div
@@ -166,13 +176,13 @@ export function OverviewPage({ data }: OverviewPageProps) {
           className="pointer-events-none absolute inset-0 hidden dark:block"
           style={{
             background:
-              "radial-gradient(62% 72% at 14% 92%, rgba(29, 78, 216, 0.72) 0%, rgba(15, 42, 118, 0.34) 44%, rgba(3, 6, 18, 0) 78%), radial-gradient(48% 48% at 54% 48%, rgba(37, 99, 235, 0.16) 0%, rgba(3, 6, 18, 0) 72%)",
+              "radial-gradient(62% 72% at 14% 92%, rgba(29, 78, 216, 0.28) 0%, rgba(15, 42, 118, 0.14) 44%, rgba(3, 6, 18, 0) 78%)",
           }}
         />
 
         <div className="relative mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-20 lg:px-8 lg:pt-20 lg:pb-24">
           <div className="grid items-center gap-10 lg:grid-cols-12">
-            <div className="space-y-6 lg:col-span-6">
+            <HeroMotionBlock className="space-y-6 lg:col-span-6">
               <h1 className="headline-balance text-4xl font-semibold tracking-tight sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
                 <span className="text-slate-950 dark:text-white">
                   Verifiable{" "}
@@ -189,7 +199,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                 </span>
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                Browse active, upcoming, draft, and completed university elections, apply as a candidate, and cast verifiable ballots directly on the Ethereum ledger.
+                Browse active, upcoming, candidate-open, and completed university elections, apply as a candidate, and cast verifiable ballots on-chain.
               </p>
 
               {walletAddress && (
@@ -199,7 +209,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                    {shortenAddress(walletAddress)}
+                    {identityLabel}
                   </span>
                   {data.currentStudent && (
                     <>
@@ -209,14 +219,17 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   )}
                 </div>
               )}
-            </div>
+            </HeroMotionBlock>
 
-            <div className="lg:col-span-6">
+            <HeroMotionBlock delay={0.12} className="lg:col-span-6">
               <HeroFilamentVisual />
-            </div>
+            </HeroMotionBlock>
           </div>
 
-          <div className="mt-10 grid items-end gap-10 border-t border-slate-300/80 pt-8 lg:grid-cols-12 dark:border-white/10">
+          <HeroMotionBlock
+            delay={0.2}
+            className="mt-10 grid items-end gap-10 border-t border-slate-300/80 pt-8 lg:grid-cols-12 dark:border-white/10"
+          >
             <div className="grid grid-cols-3 gap-6 lg:col-span-6">
               <div className="space-y-1">
                 <p className="font-mono text-2xl font-semibold text-slate-950 tabular-nums sm:text-3xl dark:text-white">
@@ -250,7 +263,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   Transparent campus ballots, enforced by smart contracts.
                 </p>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  Anyone can inspect elections and live results without a wallet. Connect MetaMask when registering, applying as a candidate, or casting your vote.
+                  Inspect elections and live tallies publicly. Connect MetaMask to register, apply as a candidate, or cast a vote.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4">
@@ -269,14 +282,14 @@ export function OverviewPage({ data }: OverviewPageProps) {
                 </a>
               </div>
             </div>
-          </div>
+          </HeroMotionBlock>
         </div>
       </section>
 
-      {/* ROLE & ELIGIBILITY STATUS BANNER FOR CONNECTED WALLET */}
+      {/* ROLE & ELIGIBILITY STATUS BANNER */}
       {walletAddress && isConfigured && !data.error && (
         <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+          <RevealSection className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Shield className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -286,22 +299,22 @@ export function OverviewPage({ data }: OverviewPageProps) {
                 <span aria-hidden="true" className="text-slate-400">
                   ·
                 </span>
-                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  {shortenAddress(walletAddress, 6)}
+                <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                  {identityLabel}
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 {data.isAdmin
-                  ? "You are signed in with the administrator wallet. Save drafts, publish elections, review candidate applications, and manage student registrations in Administration."
+                  ? "Signed in as Administrator. Manage students, candidate applications, and elections."
                   : regStatus === RegistrationStatus.Approved
-                  ? "Your student registration is approved. You can vote in active elections and apply as a candidate for Draft elections."
+                  ? "Registration approved. You can vote in active elections and apply as a candidate."
                   : regStatus === RegistrationStatus.Pending
-                  ? "Your student registration is Pending Review. Voting and candidate applications remain locked until an administrator approves your request."
+                  ? "Registration pending administrator approval."
                   : regStatus === RegistrationStatus.Rejected
-                  ? "Your registration request was Rejected. Review and resubmit your student credentials in Student Registration."
+                  ? "Registration rejected. Update and resubmit your Student ID."
                   : regStatus === RegistrationStatus.Revoked
-                  ? "Your voter authorization was Revoked by an administrator. Contact the election administrator to restore eligibility."
-                  : "Register your student wallet in Student Registration to unlock voting and candidate applications."}
+                  ? "Voter authorization revoked. Contact an administrator."
+                  : "Complete student registration to unlock voting and candidate applications."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -337,19 +350,19 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
                 >
                   {regStatus === RegistrationStatus.None
-                    ? "Register Wallet"
+                    ? "Register Student ID"
                     : "View Registration Status"}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
             </div>
-          </div>
+          </RevealSection>
         </section>
       )}
 
       {/* ON-CHAIN ELECTIONS BY LIFECYCLE SECTION */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 space-y-12">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <RevealSection className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
             <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
               Live Blockchain State
@@ -360,7 +373,8 @@ export function OverviewPage({ data }: OverviewPageProps) {
             {metricsReady && data.elections.length > 0 && (
               <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                 {activeElections.length} active · {upcomingElections.length} upcoming ·{" "}
-                {draftElections.length} draft · {completedElections.length} completed
+                {openForCandidatesElections.length} open for candidates ·{" "}
+                {completedElections.length} completed
               </p>
             )}
           </div>
@@ -371,7 +385,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
             View all elections
             <ArrowRight className="h-4 w-4" />
           </Link>
-        </div>
+        </RevealSection>
 
         {!isConfigured ||
         connectionStatus === "invalid_setup" ||
@@ -395,8 +409,8 @@ export function OverviewPage({ data }: OverviewPageProps) {
           <CardSkeletonGrid count={3} />
         ) : data.elections.length === 0 ? (
           <EmptyState
-            title="No elections have been created on-chain yet"
-            description="Once the administrator saves or publishes an election on the Voting contract, it will appear here automatically."
+            title="No elections created yet"
+            description="Created or published elections will appear here automatically."
             action={
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Link
@@ -421,34 +435,40 @@ export function OverviewPage({ data }: OverviewPageProps) {
           <div className="space-y-12">
             {electionSections.map((section) => (
               <div key={section.key} className="space-y-5">
-                <div className="flex items-baseline justify-between border-b border-slate-200 pb-3 dark:border-slate-800/80">
-                  <div>
-                    <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400">
-                      {section.eyebrow}
+                <RevealSection className="space-y-1 border-b border-slate-200 pb-3 dark:border-slate-800/80">
+                  <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                    {section.eyebrow}
+                  </p>
+                  <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                    {section.title} ({section.elections.length})
+                  </h3>
+                  {section.note && (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      {section.note}
                     </p>
-                    <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
-                      {section.title} ({section.elections.length})
-                    </h3>
-                  </div>
-                </div>
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  )}
+                </RevealSection>
+                <StaggerGrid className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                   {section.elections.map((election) => (
-                    <ElectionCard
-                      key={election.id}
-                      election={election}
-                      isAdmin={data.isAdmin}
-                      walletVotedCandidateId={
-                        data.walletVotes[election.id]?.candidateId
-                      }
-                      candidateApplication={
-                        data.walletCandidateApps[election.id]
-                      }
-                      onApplyAsCandidate={(target) =>
-                        setApplyModalElection(target)
-                      }
-                    />
+                    <StaggerItem key={election.id} className="flex">
+                      <div className="flex-1 flex flex-col">
+                        <ElectionCard
+                          election={election}
+                          isAdmin={data.isAdmin}
+                          walletVotedCandidateId={
+                            data.walletVotes[election.id]?.candidateId
+                          }
+                          candidateApplication={
+                            data.walletCandidateApps[election.id]
+                          }
+                          onApplyAsCandidate={(target) =>
+                            setApplyModalElection(target)
+                          }
+                        />
+                      </div>
+                    </StaggerItem>
                   ))}
-                </div>
+                </StaggerGrid>
               </div>
             ))}
           </div>
@@ -460,7 +480,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
         id="how-it-works"
         className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"
       >
-        <div className="mb-10 max-w-2xl space-y-2">
+        <RevealSection className="mb-10 max-w-2xl space-y-2">
           <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
             Election Lifecycle
           </p>
@@ -468,45 +488,44 @@ export function OverviewPage({ data }: OverviewPageProps) {
             How VoteChain Works
           </h2>
           <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Student registration, candidate applications, and ballot casting are separated and enforced directly by deployed Ethereum smart contracts.
+            Registration, candidacy, and ballot casting enforced directly by smart contracts.
           </p>
-        </div>
+        </RevealSection>
 
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <StaggerGrid className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {workflowSteps.map((item) => {
             const Icon = item.icon;
             return (
-              <div
-                key={item.step}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
-                      {item.step}
-                    </span>
-                    <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              <StaggerItem key={item.step} className="flex">
+                <div className="flex flex-1 flex-col justify-between rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                        {item.step}
+                      </span>
+                      <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      {item.detail}
+                    </p>
                   </div>
-                  <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                    {item.detail}
-                  </p>
+                  <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800/60">
+                    <Link
+                      to={item.to}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                    >
+                      {item.action}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
-                <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800/60">
-                  <Link
-                    to={item.to}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                  >
-                    {item.action}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGrid>
       </section>
 
       {/* TRANSPARENCY SECTION */}
@@ -515,7 +534,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
         className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"
       >
         <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-4 lg:col-span-5">
+          <RevealSection className="space-y-4 lg:col-span-5">
             <div className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 dark:text-blue-400">
               <Eye className="h-4 w-4" />
               <span>Public Ledger Verification</span>
@@ -524,52 +543,40 @@ export function OverviewPage({ data }: OverviewPageProps) {
               Auditable verification without a hidden database
             </h2>
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-              VoteChain enforces one vote per approved student per election directly inside{" "}
-              <code className="font-mono text-slate-800 dark:text-slate-300">
-                Voting.sol
-              </code>
-              , querying{" "}
-              <code className="font-mono text-slate-800 dark:text-slate-300">
-                StudentRegistry.sol
-              </code>{" "}
-              before accepting any candidate application or ballot.
+              One vote per approved student per election is verified and recorded directly on-chain.
             </p>
-          </div>
+          </RevealSection>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
-                Personal Verifiable Receipts
-              </h3>
-              <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                Each student can inspect their own registration history, candidate applications, and cast ballot transaction hashes inside My Activity.
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
-              <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
-                Public Ballots (Non-Anonymous)
-              </h3>
-              <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                Student registration metadata and individual ballot choices recorded via{" "}
-                <code className="font-mono text-slate-800 dark:text-slate-300">
-                  VoteCast
-                </code>{" "}
-                and{" "}
-                <code className="font-mono text-slate-800 dark:text-slate-300">
-                  getStudentVote
-                </code>{" "}
-                are publicly verifiable on-chain.
-              </p>
-            </div>
-          </div>
+          <StaggerGrid className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
+            <StaggerItem>
+              <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+                  Personal Verifiable Receipts
+                </h3>
+                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                  Inspect your registration history, applications, and cast ballot transaction hashes in My Activity.
+                </p>
+              </div>
+            </StaggerItem>
+            <StaggerItem>
+              <div className="h-full rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <h3 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+                  Student ID Auditability
+                </h3>
+                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                  Verify election tallies and confirm student participation directly by Student ID inside Results.
+                </p>
+              </div>
+            </StaggerItem>
+          </StaggerGrid>
         </div>
       </section>
 
       {/* ELECTION PREVIEW — Candidate Directory */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <RevealSection className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
             <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
               Candidate Directory
@@ -585,12 +592,12 @@ export function OverviewPage({ data }: OverviewPageProps) {
             Results & Analytics
             <ArrowRight className="h-4 w-4" />
           </Link>
-        </div>
+        </RevealSection>
 
         {!isConfigured ? (
           <EmptyState
             title="Blockchain environment configuration required"
-            description="Live election and candidate previews will load once all required VITE_* variables are configured in .env."
+            description="Configure required VITE_* variables in .env to load elections."
           />
         ) : data.error ||
           connectionStatus === "invalid_setup" ||
@@ -607,69 +614,68 @@ export function OverviewPage({ data }: OverviewPageProps) {
           <CardSkeletonGrid count={2} />
         ) : previewElections.length === 0 ? (
           <EmptyState
-            title="No elections created on-chain yet"
-            description="Once the contract administrator creates an election and approves candidates, their profiles and schedules will appear here automatically."
+            title="No elections created yet"
+            description="Created elections and approved candidates will appear here automatically."
           />
         ) : (
-          <div className="space-y-6">
+          <StaggerGrid className="space-y-6">
             {previewElections.map((election) => (
-              <div
-                key={election.id}
-                className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-              >
-                <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/70">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono tabular-nums">
-                        Election #{election.id}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{election.candidateCount} approved candidates</span>
-                    </div>
-                    <h3 className="text-xl font-semibold text-slate-950 dark:text-slate-100">
-                      {election.title}
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
-                      {election.description}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/elections/${election.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:text-slate-950 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:border-slate-600 dark:hover:text-white whitespace-nowrap self-start sm:self-center"
-                  >
-                    Open Election
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-
-                {election.candidates.length === 0 ? (
-                  <p className="pt-5 text-sm text-slate-500">
-                    No approved candidates added to this election yet.
-                  </p>
-                ) : (
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {election.candidates.map((cand) => (
-                      <div
-                        key={cand.id}
-                        className="border-t border-slate-200 pt-4 space-y-1.5 dark:border-slate-800/80"
-                      >
-                        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                          <span>Candidate #{cand.id}</span>
-                          <span>{cand.voteCount} votes</span>
-                        </div>
-                        <p className="text-sm font-semibold text-slate-950 dark:text-slate-100">
-                          {cand.name}
-                        </p>
-                        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                          {cand.description}
-                        </p>
+              <StaggerItem key={election.id}>
+                <div className="rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+                  <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/70">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono tabular-nums">
+                          Election #{election.id}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{election.candidateCount} approved candidates</span>
                       </div>
-                    ))}
+                      <h3 className="text-xl font-semibold text-slate-950 dark:text-slate-100">
+                        {election.title}
+                      </h3>
+                      <p className="text-sm text-slate-600 dark:text-slate-400">
+                        {election.description}
+                      </p>
+                    </div>
+                    <Link
+                      to={`/elections/${election.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:text-slate-950 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:border-slate-600 dark:hover:text-white whitespace-nowrap self-start sm:self-center"
+                    >
+                      Open Election
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
                   </div>
-                )}
-              </div>
+
+                  {election.candidates.length === 0 ? (
+                    <p className="pt-5 text-sm text-slate-500">
+                      No approved candidates yet.
+                    </p>
+                  ) : (
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {election.candidates.map((cand) => (
+                        <div
+                          key={cand.id}
+                          className="border-t border-slate-200 pt-4 space-y-1.5 dark:border-slate-800/80"
+                        >
+                          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                            <span>Candidate #{cand.id}</span>
+                            <span>{cand.voteCount} votes</span>
+                          </div>
+                          <p className="text-sm font-semibold text-slate-950 dark:text-slate-100">
+                            {cand.name}
+                          </p>
+                          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                            {cand.description}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
         )}
       </section>
 

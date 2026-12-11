@@ -41,10 +41,14 @@ import {
   TransactionStatusPanel,
 } from "../components/common/FeedbackPrimitives";
 import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
+import {
   formatTimestamp,
   formatTimeRemaining,
   getStoredElectionLabel,
-  shortenAddress,
 } from "../utils/format";
 
 export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
@@ -136,18 +140,19 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
     walletApplication?.status !== CandidateApplicationStatus.Pending &&
     walletApplication?.status !== CandidateApplicationStatus.Approved;
 
+  const identityLabel = data.resolveIdentity(walletAddress);
   const regStatus = data.currentStudent?.status ?? RegistrationStatus.None;
   const ineligibleVoteReason = !walletAddress
-    ? "Connect your MetaMask wallet to cast your on-chain vote."
+    ? "Connect MetaMask to vote."
     : isWrongNetwork
-    ? `Switch MetaMask to ${expectedNetworkLabel} (Chain ID ${config.expectedChainId}) to cast your vote.`
+    ? `Switch MetaMask to ${expectedNetworkLabel} (Chain ID ${config.expectedChainId}) to vote.`
     : regStatus === RegistrationStatus.Pending
-    ? "Your student registration is Pending approval. Approved student status is required to vote (candidate status is not required)."
+    ? "Student registration is Pending approval."
     : regStatus === RegistrationStatus.Rejected
-    ? "Your student registration was Rejected. Resubmit and obtain approval before voting."
+    ? "Student registration was Rejected. Resubmit and obtain approval to vote."
     : regStatus === RegistrationStatus.Revoked
-    ? "Your student voting authorization has been Revoked by an administrator."
-    : "Only approved students can vote (being a candidate is not required). Register your wallet first.";
+    ? "Voter authorization has been Revoked."
+    : "Complete student registration first to unlock voting.";
 
   const canCastVoteNow =
     Boolean(isOpenForVoting) &&
@@ -293,7 +298,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
       ) : (
         <>
           {/* Election Header */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-6 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+          <RevealSection className="rounded-2xl border border-slate-200 bg-white/95 p-6 sm:p-8 shadow-xs space-y-6 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums">
@@ -303,7 +308,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                 <ElectionStateText state={election.state.effectiveStatus} />
                 <span aria-hidden="true">·</span>
                 <span>
-                  Contract status: {getStoredElectionLabel(election.state.storedStatus)}
+                  {getStoredElectionLabel(election.state.storedStatus)}
                 </span>
               </div>
               {isOpenForVoting ? (
@@ -312,7 +317,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                 </span>
               ) : election.state.activePastEndTime ? (
                 <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                  Scheduled end time elapsed — awaiting admin finalization
+                  Voting window ended — awaiting finalization
                 </span>
               ) : null}
             </div>
@@ -326,16 +331,16 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
               </p>
             </div>
 
-            {/* Lifecycle context banner for Draft / Upcoming */}
+            {/* Lifecycle context banner */}
             {election.status === ElectionStatus.Created && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-300">
-                <strong>Draft Election:</strong> Candidate applications and administrator candidate additions are open while this election is in Draft status. Voting opens once the administrator publishes this election.
+                <strong>Open for Candidates:</strong> Voting is allowed once candidate entries are fulfilled and the administrator publishes this election.
               </div>
             )}
 
             {election.state.effectiveStatus === EffectiveElectionState.Scheduled && (
               <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900 dark:border-blue-500/30 dark:bg-blue-950/20 dark:text-blue-200">
-                <strong>Upcoming Election:</strong> Published by administrator. Voting automatically opens on{" "}
+                <strong>Upcoming:</strong> Voting opens on{" "}
                 <span className="font-mono">{formatTimestamp(election.startTime)}</span>.
               </div>
             )}
@@ -430,8 +435,8 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                       </p>
                       <p className="text-slate-600 dark:text-slate-300">
                         {election.candidateCount === 0
-                          ? "The deployed Voting smart contract requires at least 1 candidate before an election can be published. Add a candidate below or approve a pending student application."
-                          : "Click Publish Election Now to move this election out of Draft status."}
+                          ? "Add at least one candidate to publish this election."
+                          : "Ready to publish this election."}
                       </p>
                     </div>
                     <button
@@ -497,18 +502,18 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                       to="/admin?tab=applications"
                       className="font-medium text-blue-700 hover:underline dark:text-blue-400"
                     >
-                      Review Student Candidate Applications →
+                      Review Candidate Applications →
                     </Link>
                     <Link
                       to="/admin?tab=elections"
                       className="font-medium text-slate-600 hover:underline dark:text-slate-400"
                     >
-                      Open Admin Elections Console →
+                      Open Admin Console →
                     </Link>
                   </div>
                 </div>
               )}
-          </div>
+          </RevealSection>
 
           {/* Transaction feedback banner */}
           {txRunner.phase !== "idle" && !confirmDialogOpen && (
@@ -553,13 +558,13 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                   </h3>
                 </div>
                 <p className="text-sm text-slate-700 dark:text-slate-300">
-                  Your wallet ({walletAddress ? shortenAddress(walletAddress) : ""}) recorded its on-chain vote for{" "}
+                  Student <span className="font-mono">{identityLabel}</span> recorded a vote for{" "}
                   <strong className="text-slate-950 dark:text-white">
                     {election.candidates.find(
                       (c) => c.id === walletVote.candidateId
                     )?.name ?? `Candidate #${walletVote.candidateId}`}
                   </strong>{" "}
-                  (Candidate #{walletVote.candidateId}). One vote per approved student per election is enforced on-chain.
+                  (Candidate #{walletVote.candidateId}).
                 </p>
               </div>
             )}
@@ -569,8 +574,8 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                 title="No approved candidates yet"
                 description={
                   election.status === ElectionStatus.Created
-                    ? "Approved candidate applications and administrator-added candidates for this election will appear here once finalized."
-                    : "No official candidates were registered for this election."
+                    ? "Approved candidate applications and administrator additions will appear here."
+                    : "No candidates registered for this election."
                 }
                 action={
                   canApplyAsCandidate ? (
@@ -587,7 +592,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
               />
             ) : (
               <>
-                <div className="grid gap-4 md:grid-cols-2">
+                <StaggerGrid className="grid gap-4 md:grid-cols-2">
                   {election.candidates.map((candidate) => {
                     const pct =
                       election.totalVotes > 0
@@ -606,15 +611,15 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
 
                     if (isOpenForVoting && !walletVote?.hasVoted) {
                       return (
+                        <StaggerItem key={candidate.id} className="flex">
                         <button
-                          key={candidate.id}
                           type="button"
                           onClick={() => setSelectedCandidateId(candidate.id)}
                           aria-pressed={isSelected}
-                          className={`flex flex-col justify-between rounded-xl border p-6 text-left transition-all ${
+                          className={`flex flex-1 flex-col justify-between rounded-xl border p-6 text-left transition-all ${
                             isSelected
-                              ? "border-blue-500 bg-blue-50/75 shadow-sm ring-1 ring-blue-500/30 dark:bg-[#101C36] dark:ring-blue-400/30"
-                              : "border-slate-200 bg-white shadow-xs hover:border-slate-300 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none dark:hover:border-slate-700"
+                              ? "border-blue-500 bg-blue-50/85 shadow-sm ring-1 ring-blue-500/30 dark:bg-[#101C36] dark:ring-blue-400/30"
+                              : "border-slate-200 bg-white/95 shadow-xs hover:border-slate-300 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none dark:hover:border-slate-700"
                           }`}
                         >
                           <div className="space-y-3 w-full">
@@ -660,16 +665,17 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                             </span>
                           </div>
                         </button>
+                        </StaggerItem>
                       );
                     }
 
                     return (
+                      <StaggerItem key={candidate.id}>
                       <div
-                        key={candidate.id}
-                        className={`rounded-xl border p-6 space-y-4 shadow-xs dark:shadow-none ${
+                        className={`h-full rounded-xl border p-6 space-y-4 shadow-xs dark:shadow-none ${
                           isUserPick
                             ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-950/15"
-                            : "border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#0B1120]"
+                            : "border-slate-200 bg-white/95 dark:border-slate-800/80 dark:bg-[#0B1120]/95"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-4">
@@ -710,13 +716,14 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                           />
                         </div>
                       </div>
+                      </StaggerItem>
                     );
                   })}
-                </div>
+                </StaggerGrid>
 
                 {/* Visible Vote Bar with Explicit Eligibility Guidance */}
                 {isOpenForVoting && !walletVote?.hasVoted && (
-                  <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                  <div className="rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                     {!canCastVoteNow && (
                       <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-500/30 dark:bg-amber-950/15">
                         <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
@@ -725,7 +732,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                             {walletAddress && !isWrongNetwork && (
                               <div className="flex items-center gap-2">
                                 <span className="font-mono">
-                                  {shortenAddress(walletAddress)}
+                                  {identityLabel}
                                 </span>
                                 <span aria-hidden="true">·</span>
                                 <RegistrationStatusText status={regStatus} />
@@ -790,7 +797,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-400">
                     {election.state.effectiveStatus ===
                     EffectiveElectionState.Created
-                      ? "Voting is not open yet because this election is still in Draft status."
+                      ? "Voting is allowed once candidate entries are fulfilled and the administrator publishes this election."
                       : election.state.effectiveStatus ===
                         EffectiveElectionState.Scheduled
                       ? `Voting is scheduled to open at ${formatTimestamp(election.startTime)}.`
@@ -803,7 +810,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
 
           {/* Election Results Summary */}
           {showResultsSection && election.candidates.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+            <RevealSection className="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
@@ -856,7 +863,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                   );
                 })}
               </div>
-            </section>
+            </RevealSection>
           )}
         </>
       )}
@@ -875,7 +882,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
       {/* Vote Confirmation Modal Dialog */}
       {confirmDialogOpen && election && selectedCandidate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
           onClick={() => {
             if (!txRunner.isBusy) setConfirmDialogOpen(false);
           }}
@@ -932,10 +939,10 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
               </div>
               <div>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  Voter Wallet
+                  Voter ID
                 </dt>
                 <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
-                  {walletAddress ? shortenAddress(walletAddress, 6) : ""}
+                  {identityLabel}
                 </dd>
               </div>
             </dl>

@@ -26,7 +26,12 @@ import {
   RegistrationStatusText,
   TransactionStatusPanel,
 } from "../components/common/FeedbackPrimitives";
-import { formatTimeRemaining, shortenAddress } from "../utils/format";
+import {
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "../components/common/MotionPrimitives";
+import { formatTimeRemaining } from "../utils/format";
 
 export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -109,6 +114,7 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
     : undefined;
 
   const regStatus = data.currentStudent?.status ?? RegistrationStatus.None;
+  const identityLabel = data.resolveIdentity(walletAddress);
 
   const handleSelectElection = (id: number) => {
     setSelectedElectionId(id);
@@ -145,12 +151,12 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
 
   const eligibilityReason =
     regStatus === RegistrationStatus.Pending
-      ? "Your student registration is currently Pending Review. Only administrator-approved students can cast votes in open elections."
+      ? "Your student registration is Pending approval."
       : regStatus === RegistrationStatus.Rejected
-      ? "Your student registration request was Rejected. Update and resubmit your registration details to become eligible."
+      ? "Your registration request was Rejected. Update and resubmit to become eligible."
       : regStatus === RegistrationStatus.Revoked
-      ? "Your student voting authorization has been Revoked by the administrator."
-      : "Your connected wallet is not yet registered in StudentRegistry. Submit a student registration request and obtain approval before voting.";
+      ? "Your voting authorization has been Revoked."
+      : "Complete student registration first to unlock voting.";
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
@@ -158,7 +164,7 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
         <BackButton fallbackTo="/elections" label="Back" />
       </div>
 
-      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+      <RevealSection className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
         <div className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
           <Vote className="h-4 w-4" />
           <span>On-Chain Ballot</span>
@@ -167,9 +173,9 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
           Voting Booth
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Select an official candidate from an active election, click Vote to review your choice, and confirm in MetaMask.
+          Choose an active election, select a candidate, and confirm your vote.
         </p>
-      </div>
+      </RevealSection>
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -224,7 +230,7 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
               </h2>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                 <span className="font-mono tabular-nums">
-                  {shortenAddress(walletAddress)}
+                  {identityLabel}
                 </span>
                 <span aria-hidden="true">·</span>
                 <RegistrationStatusText status={regStatus} />
@@ -316,13 +322,13 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
                     </h2>
                   </div>
                   <p className="text-sm text-slate-700 dark:text-slate-300">
-                    Your wallet ({shortenAddress(walletAddress)}) cast its ballot for{" "}
+                    Student <span className="font-mono">{identityLabel}</span> cast its ballot for{" "}
                     <span className="font-semibold text-slate-950 dark:text-white">
                       {activeElection.candidates.find(
                         (c) => c.id === walletVote.candidateId
                       )?.name ?? `Candidate #${walletVote.candidateId}`}
                     </span>{" "}
-                    (Candidate #{walletVote.candidateId}). One vote per approved student per election is enforced on-chain.
+                    (Candidate #{walletVote.candidateId}).
                   </p>
                   <div className="flex flex-wrap gap-3 pt-2">
                     <Link
@@ -362,47 +368,48 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
                     />
                   ) : (
                     <>
-                      <div className="grid gap-4 md:grid-cols-2">
+                      <StaggerGrid className="grid gap-4 md:grid-cols-2">
                         {activeElection.candidates.map((candidate) => {
                           const isPicked =
                             selectedCandidateId === candidate.id;
                           return (
-                            <button
-                              key={candidate.id}
-                              type="button"
-                              onClick={() =>
-                                setSelectedCandidateId(candidate.id)
-                              }
-                              aria-pressed={isPicked}
-                              className={`flex flex-col justify-between rounded-xl border p-6 text-left transition-colors ${
-                                isPicked
-                                  ? "border-blue-500 bg-blue-50/70 shadow-xs dark:bg-[#101C36]"
-                                  : "border-slate-200 bg-white shadow-xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1120] dark:shadow-none dark:hover:border-slate-700"
-                              }`}
-                            >
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="font-mono text-xs text-blue-600 dark:text-blue-400 tabular-nums">
-                                    Candidate #{candidate.id}
-                                  </span>
-                                  {isPicked && (
-                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300">
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      Selected
+                            <StaggerItem key={candidate.id} className="flex">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedCandidateId(candidate.id)
+                                }
+                                aria-pressed={isPicked}
+                                className={`flex flex-1 flex-col justify-between rounded-xl border p-6 text-left transition-colors ${
+                                  isPicked
+                                    ? "border-blue-500 bg-blue-50/85 shadow-xs dark:bg-[#101C36]"
+                                    : "border-slate-200 bg-white/95 shadow-xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1120]/95 dark:shadow-none dark:hover:border-slate-700"
+                                }`}
+                              >
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-mono text-xs text-blue-600 dark:text-blue-400 tabular-nums">
+                                      Candidate #{candidate.id}
                                     </span>
-                                  )}
+                                    {isPicked && (
+                                      <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300">
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        Selected
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                                    {candidate.name}
+                                  </p>
+                                  <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                                    {candidate.description}
+                                  </p>
                                 </div>
-                                <p className="text-lg font-semibold text-slate-950 dark:text-slate-100">
-                                  {candidate.name}
-                                </p>
-                                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                                  {candidate.description}
-                                </p>
-                              </div>
-                            </button>
+                              </button>
+                            </StaggerItem>
                           );
                         })}
-                      </div>
+                      </StaggerGrid>
 
                       <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
                         <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -432,7 +439,7 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
       {/* Confirmation Modal Dialog Before Signing */}
       {confirmDialogOpen && activeElection && selectedCandidate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
           onClick={() => {
             if (!txRunner.isBusy) setConfirmDialogOpen(false);
           }}
@@ -489,10 +496,10 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
               </div>
               <div>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  Voter Wallet
+                  Voter ID
                 </dt>
                 <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
-                  {walletAddress ? shortenAddress(walletAddress, 6) : ""}
+                  {identityLabel}
                 </dd>
               </div>
             </dl>

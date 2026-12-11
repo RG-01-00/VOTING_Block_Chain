@@ -34,7 +34,7 @@ import {
   RegistrationStatusText,
   TransactionStatusPanel,
 } from "../common/FeedbackPrimitives";
-import { formatTimestamp, shortenAddress } from "../../utils/format";
+import { formatTimestamp } from "../../utils/format";
 
 interface CandidateApplicationFormProps {
   election: ElectionRecord;
@@ -275,13 +275,13 @@ export function CandidateApplicationForm({
               </p>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                 <span className="font-mono tabular-nums">
-                  {shortenAddress(walletAddress)}
+                  {currentStudent?.studentId || "Unregistered Student"}
                 </span>
                 <span aria-hidden="true">·</span>
                 <RegistrationStatusText status={regStatus} />
               </div>
               <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                Student registration must be approved by an administrator before you can apply to become a candidate. Students cannot add themselves directly to the official candidate list.
+                Complete student registration first before applying as a candidate.
               </p>
               <Link
                 to="/register"
@@ -463,7 +463,7 @@ export function CandidateApplicationForm({
             <div className="flex items-start gap-2.5">
               <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
               <p>
-                <strong>Administrator Review Required:</strong> Submitting an application queues your candidacy for review. Only admin-approved candidates enter the official ballot.
+                Only administrator-approved candidates enter the official ballot.
               </p>
             </div>
           </div>

@@ -7,6 +7,7 @@ import {
   BarChart3,
   CheckCircle2,
   Compass,
+  HelpCircle,
   History,
   Home,
   Moon,
@@ -18,7 +19,6 @@ import {
 import type { NetworkConnectionStatus } from "../../context/BlockchainContext";
 import { useTheme } from "../../context/ThemeContext";
 import type { UserRole } from "../../types/votechain";
-import { shortenAddress } from "../../utils/format";
 import { getRoleDisplayMeta } from "./TopNavBar";
 
 interface NavigationOverlayProps {
@@ -27,10 +27,12 @@ interface NavigationOverlayProps {
   menuButtonRef: RefObject<HTMLButtonElement | null>;
   isAdmin: boolean;
   userRole: UserRole;
+  identityLabel: string;
   walletAddress: string | null;
   expectedNetworkLabel: string;
   connectionStatus: NetworkConnectionStatus;
   onSwitchWallet: () => void;
+  onOpenGuide: () => void;
 }
 
 export function NavigationOverlay({
@@ -39,10 +41,12 @@ export function NavigationOverlay({
   menuButtonRef,
   isAdmin,
   userRole,
+  identityLabel,
   walletAddress,
   expectedNetworkLabel,
   connectionStatus,
   onSwitchWallet,
+  onOpenGuide,
 }: NavigationOverlayProps) {
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const { theme, toggleTheme } = useTheme();
@@ -158,8 +162,8 @@ export function NavigationOverlay({
                 <RoleIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>{userRole}</span>
               </span>
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {walletAddress ? shortenAddress(walletAddress, 4) : "Guest"}
+              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                {walletAddress ? identityLabel : "Guest"}
               </span>
             </div>
             <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -232,8 +236,25 @@ export function NavigationOverlay({
             })}
           </nav>
 
-          {/* Theme Switcher & Wallet Action */}
+          {/* Theme Switcher, Student Guide & Wallet Action */}
           <div className="border-t border-slate-200/80 p-2 space-y-1 dark:border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenGuide();
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-[#111A30] dark:hover:text-white"
+            >
+              <span className="flex items-center gap-2.5">
+                <HelpCircle className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span>Student Guide</span>
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Walkthrough
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -260,7 +281,7 @@ export function NavigationOverlay({
               >
                 <span className="flex items-center gap-2.5">
                   <ArrowLeftRight className="h-4 w-4" />
-                  <span>Switch MetaMask Account</span>
+                  <span>Switch Account</span>
                 </span>
               </button>
             )}
