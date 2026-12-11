@@ -1,63 +1,194 @@
-# VoteChain — Phase 1: Smart Contract Architecture
+# VoteChain – Blockchain Voting System
 
-VoteChain is a decentralized student election management system built with Solidity `^0.8.0`, Truffle, and Ganache.
+VoteChain is a blockchain-based voting application designed to provide a transparent, secure, and reliable electronic voting process. It uses smart contracts to manage student registration and voting operations, with MetaMask allowing users to interact with the blockchain.
 
-## Smart Contracts
+## Technologies
 
-### 1. `contracts/StudentRegistry.sol`
-Manages student registration and eligibility on-chain:
-- The contract deployer becomes the sole `admin`.
-- Students submit registration requests (`requestRegistration(name, studentId)`) from their connected wallet.
-- Duplicate pending or approved requests are rejected, and active/pending/revoked student IDs remain reserved for uniqueness.
-- Only the `admin` can approve (`approveStudent`), reject (`rejectStudent`), revoke (`revokeStudent`), or restore (`restoreStudent`) student access.
-- Rejecting a request releases the claimed student ID and allows the rejected wallet to submit a new registration request without duplicating applicant records.
-- Revoked students remain unauthorized (`isRegistered == false`) and cannot self-re-register unless explicitly restored by the administrator via `restoreStudent`.
-- `approvedCount` is accurately incremented on approval/restoration and decremented on revocation.
-- Emits `RegistrationRequested`, `StudentApproved`, `StudentRejected`, `StudentRevoked`, and `StudentRestored`.
+- **Frontend:** React, TypeScript, Vite
+- **Blockchain:** Ethereum-compatible blockchain
+- **Smart Contracts:** Solidity
+- **Development Framework:** Truffle
+- **Local Blockchain:** Ganache
+- **Wallet:** MetaMask
 
-### 2. `contracts/Voting.sol`
-Manages multiple independent elections backed by `StudentRegistry`:
-- `admin` creates elections (`createElection`), adds candidates (`addCandidate`), starts (`startElection`), and ends (`endElection`) elections.
-- Elections must contain at least one candidate before starting, and completed (`Ended`) elections cannot be restarted.
-- Only approved students verified via `StudentRegistry.isRegistered(msg.sender)` may call `vote(electionId, candidateId)`.
-- Voting is permitted only while the election status is `Active` and `block.timestamp` is within `[startTime, endTime]`.
-- Provides `getEffectiveStatus`, `isActivePastEndTime`, and `getElectionState` to clearly distinguish an election that is still marked `Active` in storage from one that has passed its scheduled `endTime` (`Expired`) or been finalized (`Ended`).
-- Enforces one vote per student per election and rejects nonexistent election or candidate IDs.
-- Exposes public view functions (`getAllElections`, `getElectionResults`, `getElectionCandidates`, `hasVoted`, `getStudentVote`) for transparent auditing.
-- Emits `ElectionCreated`, `CandidateAdded`, `ElectionStarted`, `ElectionEnded`, and `VoteCast`.
+---
 
-## Security & On-Chain Visibility Notice
+## 1. Clone the Repository
 
-- **Public Student Data:** All student registration details (`wallet`, `name`, `studentId`, status, and timestamps) stored in `StudentRegistry` or emitted via events are permanently and publicly readable on the blockchain.
-- **Public Individual Votes (Non-Anonymous):** VoteChain provides transparent, verifiable on-chain voting—not anonymous voting. Each `VoteCast` event and the `getStudentVote(electionId, student)` view function publicly associate a voter's wallet address with the candidate ID they selected.
-- **On-Chain Source of Truth:** Eligibility and election state are enforced directly by the smart contracts without relying on an off-chain database.
-
-## Compiling, Deploying, and Testing on Ganache
-
-### Prerequisites
-- Node.js (v18+ recommended; v22 verified)
-- Truffle (`npm install -g truffle`)
-- Ganache GUI or CLI running locally at `http://127.0.0.1:7545` (Chain ID `1337`, Truffle Network ID `5777`)
-
-### 1. Compile Contracts
 ```bash
-truffle compile
+git clone https://github.com/RG-01-00/VOTING_Block_Chain.git
+cd VOTING_Block_Chain
 ```
 
-### 2. Start Ganache
-Open Ganache GUI on `127.0.0.1:7545` (Chain ID `1337`), or run:
+## 2. Install Dependencies
+
+Install the project dependencies:
+
 ```bash
-npx ganache --host 127.0.0.1 --port 7545 --chain.chainId 1337
+npm install
 ```
 
-### 3. Deploy to Ganache
-```bash
-truffle migrate --reset --network development
-```
-This runs `migrations/2_deploy_contracts.js`, deploys `StudentRegistry`, passes its address to `Voting`, and prints both deployed contract addresses.
+Make sure Node.js and npm are installed.
 
-### 4. Run Automated Tests
+## 3. Start the Local Blockchain
+
+We use **Ganache** to run a local Ethereum blockchain for development and testing.
+
+1. Open Ganache.
+2. Create or open a local workspace.
+3. Start the blockchain.
+4. Check the RPC address and Chain ID.
+
+Example configuration:
+
+| Setting  | Value                   |
+| -------- | ----------------------- |
+| Network  | Ganache Local           |
+| RPC URL  | `http://127.0.0.1:7545` |
+| Chain ID | `1337`                  |
+| Currency | ETH                     |
+
+**Important:** The RPC port must match the port configured in `truffle-config.js` and the frontend environment variables. The existing Truffle configuration uses port `8545`, so change it to `7545` if you use the Ganache GUI configuration above.
+
+## 4. Compile and Deploy Smart Contracts
+
+The project uses Truffle to compile and deploy its Solidity smart contracts.
+
+### Compile contracts
+
 ```bash
-truffle test --network development
+npx truffle compile
 ```
-Covers all 10 verification scenarios across `test/StudentRegistry.test.js` and `test/Voting.test.js`.
+
+### Run tests
+
+```bash
+npx truffle test
+```
+
+### Deploy contracts
+
+Make sure Ganache is running, then execute:
+
+```bash
+npx truffle migrate --reset --network development
+```
+
+The migration deploys the following contracts:
+
+- **StudentRegistry:** Manages student registration.
+- **Voting:** Handles the voting process and uses the StudentRegistry contract.
+
+After deployment, Truffle displays the deployed contract addresses in the terminal.
+
+**Important:** Every time you reset or recreate your Ganache blockchain, you may need to deploy the contracts again and update their addresses in the frontend configuration.
+
+## 5. Configure MetaMask
+
+MetaMask is used as the wallet through which users interact with the blockchain.
+
+### Add Ganache to MetaMask
+
+1. Install the MetaMask browser extension.
+2. Open MetaMask.
+3. Go to Settings → Networks → Add a network → Add a network manually.
+4. Enter the following details:
+
+| Field           | Value                   |
+| --------------- | ----------------------- |
+| Network Name    | Ganache Local           |
+| RPC URL         | `http://127.0.0.1:7545` |
+| Chain ID        | `1337`                  |
+| Currency Symbol | ETH                     |
+
+5. Save the network.
+6. Select **Ganache Local**.
+
+### Import a Ganache account
+
+To use a local development account:
+
+1. Open Ganache.
+2. Select an account.
+3. Copy its private key.
+4. In MetaMask, choose Add account → Import account.
+5. Paste the private key and import it.
+
+You can now use this account to interact with the deployed smart contracts.
+
+**Security:** Only use Ganache test accounts for local development. Never import real wallet private keys or share them.
+
+## 6. Configure the Frontend
+
+The frontend needs to know which blockchain network to communicate with.
+
+Create a `.env` file in the project root if it does not already exist:
+
+nano .env
+
+```env
+VITE_RPC_URL=http://127.0.0.1:7545
+VITE_CHAIN_ID=1337
+VITE_NETWORK_NAME=Ganache Local
+VITE_STUDENT_REGISTRY_ADDRESS=
+VITE_VOTING_ADDRESS=
+```
+
+Make sure the RPC URL and Chain ID match your Ganache configuration.
+
+The frontend must also use the contract addresses generated by Truffle during deployment. Update the corresponding contract configuration in the project with the latest addresses.
+
+Do not reuse old contract addresses after resetting Ganache.
+
+## 7. Run the Application
+
+Start the frontend development server:
+
+```bash
+npm run dev
+```
+
+Vite runs the application on:
+
+```text
+http://localhost:3000
+```
+
+Open this URL in your browser.
+
+Make sure:
+
+- Ganache is running.
+- The smart contracts have been deployed.
+- MetaMask is connected to Ganache Local.
+- The frontend contains the latest deployed contract addresses.
+
+## 8. Development Commands
+
+| Command                                             | Description                   |
+| --------------------------------------------------- | ----------------------------- |
+| `npm install`                                       | Install dependencies          |
+| `npm run dev`                                       | Start the frontend            |
+| `npm run build`                                     | Build the production frontend |
+| `npm run lint`                                      | Check TypeScript errors       |
+| `npx truffle compile`                               | Compile smart contracts       |
+| `npx truffle test`                                  | Run contract tests            |
+| `npx truffle migrate --reset --network development` | Deploy contracts              |
+
+---
+
+## Project Workflow
+
+The general development workflow is:
+
+1. Start Ganache to create a local blockchain.
+2. Compile and deploy the smart contracts using Truffle.
+3. Update the deployed contract addresses in the frontend.
+4. Configure MetaMask to connect to Ganache.
+5. Start the React application using Vite.
+6. Connect MetaMask to the application.
+7. Interact with the voting system through the deployed smart contracts.
+
+## License
+
+For educational and development purposes.
