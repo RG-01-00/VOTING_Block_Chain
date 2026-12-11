@@ -312,7 +312,7 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
                   <div className="flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-5 w-5" />
                     <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                      Ballot Recorded for {activeElection.title}
+                      You have already voted in {activeElection.title}
                     </h2>
                   </div>
                   <p className="text-sm text-slate-700 dark:text-slate-300">

@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { EffectiveElectionState } from "../types/votechain";
+import {
+  EffectiveElectionState,
+  type ElectionRecord,
+} from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
 import { ElectionCard } from "../components/elections/ElectionCard";
+import { CandidateApplicationModal } from "../components/elections/CandidateApplicationModal";
 import { BackButton } from "../components/common/BackButton";
 import {
   CardSkeletonGrid,
@@ -22,11 +26,11 @@ type FilterValue =
 
 const FILTERS: { key: FilterValue; label: string }[] = [
   { key: "all", label: "All Elections" },
-  { key: "open", label: "Open" },
-  { key: "scheduled", label: "Scheduled" },
+  { key: "open", label: "Active" },
+  { key: "scheduled", label: "Upcoming" },
   { key: "draft", label: "Draft" },
   { key: "expired", label: "Expired" },
-  { key: "ended", label: "Ended" },
+  { key: "ended", label: "Completed" },
 ];
 
 export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
@@ -43,6 +47,8 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
   } = useBlockchain();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterValue>("all");
+  const [applyModalElection, setApplyModalElection] =
+    useState<ElectionRecord | null>(null);
 
   const filteredElections = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -92,7 +98,7 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
             Explore Elections
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Search active, upcoming, and completed student elections directly from the deployed Voting contract. No wallet connection is required to inspect ballots or candidate platforms.
+            Click any election card to open its full details, apply as a candidate, vote, or view results directly from the deployed Voting contract.
           </p>
         </div>
         <div className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
@@ -120,7 +126,6 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
         <ErrorBanner message={data.error} onRetry={data.reload} />
       ) : (
         <>
-          {/* Search & Segmented Status Filters */}
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative w-full lg:max-w-md">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -190,12 +195,30 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
                   walletVotedCandidateId={
                     data.walletVotes[election.id]?.candidateId
                   }
+                  candidateApplication={data.walletCandidateApps[election.id]}
+                  onApplyAsCandidate={(target) =>
+                    setApplyModalElection(target)
+                  }
                 />
               ))}
             </div>
           )}
         </>
       )}
+
+      <CandidateApplicationModal
+        election={applyModalElection}
+        isOpen={Boolean(applyModalElection)}
+        onClose={() => setApplyModalElection(null)}
+        isCurrentRegistered={data.isCurrentRegistered}
+        currentStudent={data.currentStudent}
+        existingApplication={
+          applyModalElection
+            ? data.walletCandidateApps[applyModalElection.id]
+            : undefined
+        }
+        onSubmitted={data.reload}
+      />
     </div>
   );
 }

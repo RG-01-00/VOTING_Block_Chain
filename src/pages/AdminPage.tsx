@@ -1,17 +1,23 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Activity,
   Award,
   Copy,
+  Download,
+  FileText,
+  Lock,
   Plus,
   Search,
   ShieldCheck,
+  Unlock,
   UserCheck,
   Vote,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   CandidateApplicationStatus,
+  EffectiveElectionState,
   ElectionStatus,
   RegistrationStatus,
 } from "../types/votechain";
@@ -38,6 +44,14 @@ import {
   rejectCandidateApplicationTx,
   startElectionTx,
 } from "../services/voting";
+import {
+  authenticateAdminCvSession,
+  checkCvStorageCapabilities,
+  fetchAdminCvBlobUrl,
+  fetchAdminCvStatusMap,
+  type CvStorageCapabilities,
+  type StoredCvMetadata,
+} from "../services/candidateCv";
 import { BackButton } from "../components/common/BackButton";
 import {
   CandidateApplicationStatusText,
@@ -111,10 +125,153 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
   const [appFilter, setAppFilter] = useState<ApplicationFilter>("all");
 
+  // Restricted off-chain CV review state (in-memory only — never stored in localStorage/sessionStorage)
+  const [cvCapabilities, setCvCapabilities] =
+    useState<CvStorageCapabilities | null>(null);
+  const [adminCvToken, setAdminCvToken] = useState<string | null>(null);
+  const [cvMap, setCvMap] = useState<Record<string, StoredCvMetadata>>({});
+  const [cvLoading, setCvLoading] = useState(false);
+  const [cvError, setCvError] = useState<string | null>(null);
+  const [cvPreview, setCvPreview] = useState<{
+    fileName: string;
+    applicant: string;
+    electionId: number;
+    blobUrl: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void checkCvStorageCapabilities().then((caps) => {
+      if (active) setCvCapabilities(caps);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Clear privileged CV session token immediately on wallet switch/disconnect
+  useEffect(() => {
+    setAdminCvToken(null);
+    setCvMap({});
+    setCvError(null);
+    setCvPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.blobUrl);
+      return null;
+    });
+  }, [walletAddress]);
+
+  useEffect(() => {
+    if (!cvPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        URL.revokeObjectURL(cvPreview.blobUrl);
+        setCvPreview(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cvPreview]);
+
+  useEffect(() => {
+    if (!adminCvToken || !canManageVoting) return;
+    let active = true;
+    setCvLoading(true);
+    setCvError(null);
+    void fetchAdminCvStatusMap(adminCvToken, electionIds)
+      .then((map) => {
+        if (active) setCvMap(map);
+      })
+      .catch((err) => {
+        if (active) {
+          setCvError(
+            err instanceof Error ? err.message : "Failed to load CV metadata."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setCvLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [adminCvToken, canManageVoting, electionIds]);
+
+  const handleUnlockCvReview = async () => {
+    if (!signer || !walletAddress || !canManageVoting) return;
+    setCvLoading(true);
+    setCvError(null);
+    try {
+      const session = await authenticateAdminCvSession(signer, walletAddress);
+      setAdminCvToken(session.token);
+      const map = await fetchAdminCvStatusMap(session.token, electionIds);
+      setCvMap(map);
+      pushToast({
+        variant: "success",
+        title: "Admin CV review unlocked",
+        description: "Verified on-chain administrator signature for private PDF CVs.",
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to unlock CV review.";
+      setCvError(msg);
+      pushToast({
+        variant: "error",
+        title: "CV verification failed",
+        description: msg,
+      });
+    } finally {
+      setCvLoading(false);
+    }
+  };
+
+  const handleOpenCvPreview = async (
+    electionId: number,
+    applicant: string,
+    fileName: string
+  ) => {
+    if (!adminCvToken) return;
+    setCvLoading(true);
+    setCvError(null);
+    try {
+      const blobUrl = await fetchAdminCvBlobUrl(
+        adminCvToken,
+        electionId,
+        applicant
+      );
+      setCvPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev.blobUrl);
+        return {
+          electionId,
+          applicant,
+          fileName,
+          blobUrl,
+        };
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load candidate CV PDF.";
+      setCvError(msg);
+      pushToast({
+        variant: "error",
+        title: "Unable to open CV",
+        description: msg,
+      });
+    } finally {
+      setCvLoading(false);
+    }
+  };
+
+  const handleCloseCvPreview = () => {
+    setCvPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.blobUrl);
+      return null;
+    });
+  };
+
   // Create Election form
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [startInput, setStartInput] = useState(() => toLocalInputDefault(2));
+  const [startInput, setStartInput] = useState(() => toLocalInputDefault(0));
   const [endInput, setEndInput] = useState(() => toLocalInputDefault(1440));
   const [electionFormError, setElectionFormError] = useState<string | null>(
     null
@@ -596,7 +753,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                 <>
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      Approving an application automatically registers the applicant as an official candidate while the election is in Created status.
+                      Approving an application registers the applicant as an official candidate while the election is in Draft (Created) status.
                     </p>
                     <div className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-[#090E1B]">
                       {(
@@ -623,6 +780,43 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                     </div>
                   </div>
 
+                  {/* Restricted Off-Chain Candidate CV Review Bar */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                    <div className="flex items-start gap-2.5 text-xs">
+                      {adminCvToken ? (
+                        <Unlock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                      )}
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
+                          Private Candidate CV Review (Admin-Only Off-Chain Storage)
+                        </p>
+                        <p className="text-slate-600 dark:text-slate-400">
+                          {cvCapabilities && !cvCapabilities.supported
+                            ? cvCapabilities.reason
+                            : adminCvToken
+                            ? "Administrator signature verified in memory. Click View CV (PDF) on any application that attached a resume."
+                            : "Candidate CVs are stored privately off-chain and never exposed publicly or written to the blockchain. Sign once to inspect submitted PDFs."}
+                        </p>
+                      </div>
+                    </div>
+
+                    {cvCapabilities?.supported !== false && !adminCvToken && (
+                      <button
+                        type="button"
+                        disabled={!signer || cvLoading}
+                        onClick={() => void handleUnlockCvReview()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40 whitespace-nowrap shrink-0"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        {cvLoading ? "Verifying..." : "Unlock CV Review (Sign Once)"}
+                      </button>
+                    )}
+                  </div>
+
+                  {cvError && <ErrorBanner message={cvError} />}
+
                   {candidateApps.error ? (
                     <ErrorBanner message={candidateApps.error} />
                   ) : candidateApps.loading ? (
@@ -648,6 +842,9 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                 Applicant Wallet
                               </th>
                               <th className="px-5 py-3.5 font-medium">
+                                CV (Private)
+                              </th>
+                              <th className="px-5 py-3.5 font-medium">
                                 Status
                               </th>
                               <th className="px-5 py-3.5 text-right font-medium">
@@ -663,6 +860,8 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                               const canReview =
                                 election?.status === ElectionStatus.Created &&
                                 app.status === CandidateApplicationStatus.Pending;
+                              const cvKey = `${app.electionId}:${app.applicant.toLowerCase()}`;
+                              const cvMeta = cvMap[cvKey];
 
                               return (
                                 <tr
@@ -687,6 +886,33 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                   </td>
                                   <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                                     {shortenAddress(app.applicant, 5)}
+                                  </td>
+                                  <td className="px-5 py-3.5 text-xs">
+                                    {!adminCvToken ? (
+                                      <span className="text-slate-400 dark:text-slate-500">
+                                        Unlock CV review
+                                      </span>
+                                    ) : cvMeta ? (
+                                      <button
+                                        type="button"
+                                        disabled={cvLoading}
+                                        onClick={() =>
+                                          void handleOpenCvPreview(
+                                            app.electionId,
+                                            app.applicant,
+                                            cvMeta.fileName
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-500/30 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/60"
+                                      >
+                                        <FileText className="h-3.5 w-3.5" />
+                                        View CV (PDF)
+                                      </button>
+                                    ) : (
+                                      <span className="text-slate-400 dark:text-slate-500">
+                                        Not provided
+                                      </span>
+                                    )}
                                   </td>
                                   <td className="px-5 py-3.5">
                                     <CandidateApplicationStatusText
@@ -776,9 +1002,14 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                   onSubmit={(e) => void handleCreateElection(e)}
                   className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
                 >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-slate-100">
-                    <Plus className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                    <h2>Create New Election</h2>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-slate-100">
+                      <Plus className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      <h2>Create New Election Draft</h2>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      New elections start on-chain in Draft status so approved students can apply as candidates or admins can add candidates directly. Once at least one candidate is finalized, click Publish Election below.
+                    </p>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -855,13 +1086,16 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                     </p>
                   )}
 
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Saved on-chain as Draft until published.
+                    </span>
                     <button
                       type="submit"
                       disabled={!canManageVoting || txRunner.isBusy}
                       className="rounded-lg bg-[#2563EB] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40"
                     >
-                      Create Election On-Chain
+                      Save Draft
                     </button>
                   </div>
                 </form>
@@ -923,7 +1157,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                   onClick={() =>
                                     signer &&
                                     void txRunner.execute(
-                                      "Start Election",
+                                      "Publish Election",
                                       (onPending) =>
                                         startElectionTx(
                                           signer,
@@ -934,12 +1168,12 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                   }
                                   title={
                                     election.candidateCount === 0
-                                      ? "Approve or add at least one candidate before starting"
-                                      : "Start election"
+                                      ? "Approve or add at least one candidate before publishing"
+                                      : "Publish election schedule on-chain"
                                   }
                                   className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
                                 >
-                                  Start Election
+                                  Publish Election
                                 </button>
                               )}
 
@@ -950,7 +1184,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                   onClick={() =>
                                     signer &&
                                     void txRunner.execute(
-                                      "End Election",
+                                      "Close Voting",
                                       (onPending) =>
                                         endElectionTx(
                                           signer,
@@ -962,13 +1196,35 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                   className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
                                 >
                                   {election.state.activePastEndTime
-                                    ? "Finalize Expired Election"
-                                    : "End Election"}
+                                    ? "Close Expired Voting"
+                                    : "Close Voting"}
                                 </button>
                               )}
                             </div>
                           )}
                         </div>
+
+                        {election.status === ElectionStatus.Created ? (
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
+                            {election.candidateCount === 0
+                              ? "Draft status: Add at least 1 candidate directly below or approve a student candidate application, then click Publish Election."
+                              : "Draft status: Candidates ready. Click Publish Election above to activate voting according to the start/end schedule."}
+                          </p>
+                        ) : election.state.effectiveStatus ===
+                          EffectiveElectionState.Scheduled ? (
+                          <p className="text-xs text-blue-700 dark:text-blue-400">
+                            Published & Scheduled: Voting opens automatically at{" "}
+                            <span className="font-mono">
+                              {formatTimestamp(election.startTime)}
+                            </span>
+                            .
+                          </p>
+                        ) : election.state.effectiveStatus ===
+                          EffectiveElectionState.Open ? (
+                          <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                            Published & Active: Accepting votes from approved students.
+                          </p>
+                        ) : null}
 
                         {/* Official Candidates & Direct Add Candidate Form */}
                         <div className="space-y-4">
@@ -1124,6 +1380,62 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Restricted Admin PDF CV Preview Modal */}
+      {cvPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          onClick={handleCloseCvPreview}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cv-preview-title"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[85vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-[#0B1120]"
+          >
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3 dark:border-slate-800">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                  Admin-Only Candidate CV · Election #{cvPreview.electionId}
+                </p>
+                <h2
+                  id="cv-preview-title"
+                  className="truncate text-base font-semibold text-slate-950 dark:text-slate-100"
+                >
+                  {cvPreview.fileName} ({shortenAddress(cvPreview.applicant, 6)})
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={cvPreview.blobUrl}
+                  download={cvPreview.fileName}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download PDF
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCloseCvPreview}
+                  aria-label="Close CV preview"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950">
+              <iframe
+                src={cvPreview.blobUrl}
+                title={`Candidate CV ${cvPreview.fileName}`}
+                className="h-full w-full"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

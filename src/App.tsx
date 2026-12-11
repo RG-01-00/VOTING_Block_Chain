@@ -1,4 +1,11 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
 import { BlockchainProvider } from "./context/BlockchainContext";
@@ -16,6 +23,15 @@ import { ActivityPage } from "./pages/ActivityPage";
 
 function VoteChainRoutes() {
   const data = useVoteChainData();
+  const location = useLocation();
+  const prevPathRef = useRef(location.pathname);
+
+  useEffect(() => {
+    if (prevPathRef.current !== location.pathname && location.pathname === "/") {
+      data.reload();
+    }
+    prevPathRef.current = location.pathname;
+  }, [location.pathname, data.reload]);
 
   return (
     <AppShell isAdmin={data.isAdmin} userRole={data.userRole}>

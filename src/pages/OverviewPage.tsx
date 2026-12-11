@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -12,11 +13,13 @@ import {
 import {
   EffectiveElectionState,
   RegistrationStatus,
+  type ElectionRecord,
 } from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
 import { HeroFilamentVisual } from "../components/dashboard/HeroFilamentVisual";
 import { ElectionCard } from "../components/elections/ElectionCard";
+import { CandidateApplicationModal } from "../components/elections/CandidateApplicationModal";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -45,18 +48,30 @@ export function OverviewPage({ data }: OverviewPageProps) {
     triggerRefresh,
   } = useBlockchain();
 
-  const openElections = data.elections.filter(
+  const [applyModalElection, setApplyModalElection] =
+    useState<ElectionRecord | null>(null);
+
+  const activeElections = data.elections.filter(
     (e) => e.state.effectiveStatus === EffectiveElectionState.Open
   );
   const upcomingElections = data.elections.filter(
-    (e) =>
-      e.state.effectiveStatus === EffectiveElectionState.Scheduled ||
-      e.state.effectiveStatus === EffectiveElectionState.Created
+    (e) => e.state.effectiveStatus === EffectiveElectionState.Scheduled
   );
+  const draftElections = data.elections.filter(
+    (e) => e.state.effectiveStatus === EffectiveElectionState.Created
+  );
+  const completedElections = data.elections.filter(
+    (e) =>
+      e.state.effectiveStatus === EffectiveElectionState.Ended ||
+      e.state.effectiveStatus === EffectiveElectionState.Expired
+  );
+
   const totalVotesCast = data.elections.reduce((acc, e) => acc + e.totalVotes, 0);
 
   const previewElections =
-    upcomingElections.length > 0
+    activeElections.length > 0
+      ? activeElections.slice(0, 3)
+      : upcomingElections.length > 0
       ? upcomingElections.slice(0, 3)
       : data.elections.slice(0, 3);
 
@@ -76,19 +91,19 @@ export function OverviewPage({ data }: OverviewPageProps) {
       step: "02",
       title: "Candidate Application",
       detail:
-        "Approved students can apply to run in upcoming elections. Admins review applications before listing approved candidates.",
+        "Approved students can apply to run in Draft elections before launch. Admins review applications and optional CVs before adding candidates.",
       icon: Award,
       to: "/apply",
       action: "Candidate Portal",
     },
     {
       step: "03",
-      title: "Voting Booth",
+      title: "Vote in Active Elections",
       detail:
-        "Select an officially approved candidate in an active election, review your confirmation dialog, and cast one verifiable ballot.",
+        "Open any active election card, select an approved candidate, confirm your ballot dialog, and sign once with MetaMask.",
       icon: Vote,
-      to: "/vote",
-      action: "Enter Booth",
+      to: "/elections",
+      action: "Browse Elections",
     },
     {
       step: "04",
@@ -107,11 +122,37 @@ export function OverviewPage({ data }: OverviewPageProps) {
     connectionStatus !== "invalid_setup" &&
     connectionStatus !== "offline";
 
+  const electionSections = [
+    {
+      key: "active",
+      eyebrow: "Currently Accepting Ballots",
+      title: "Active Elections",
+      elections: activeElections,
+    },
+    {
+      key: "upcoming",
+      eyebrow: "Published · Scheduled Start",
+      title: "Upcoming Elections",
+      elections: upcomingElections,
+    },
+    {
+      key: "draft",
+      eyebrow: "Pre-Launch · Candidate Applications Open",
+      title: "Draft Elections",
+      elections: draftElections,
+    },
+    {
+      key: "completed",
+      eyebrow: "Voting Closed · Results Available",
+      title: "Completed Elections",
+      elections: completedElections,
+    },
+  ].filter((section) => section.elections.length > 0);
+
   return (
     <div className="divide-y divide-slate-200 dark:divide-slate-800/60">
       {/* HERO SECTION — Dual-Theme Atmospheric Header */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#F8FAFC] via-[#EFF6FF] to-[#DBEAFE] dark:bg-[#030612] dark:from-[#030612] dark:via-[#030612] dark:to-[#030612]">
-        {/* Light atmospheric radial wash */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 block dark:hidden"
@@ -120,7 +161,6 @@ export function OverviewPage({ data }: OverviewPageProps) {
               "radial-gradient(60% 68% at 14% 92%, rgba(59, 130, 246, 0.22) 0%, rgba(147, 197, 253, 0.12) 45%, rgba(248, 250, 252, 0) 78%)",
           }}
         />
-        {/* Dark atmospheric radial glow */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 hidden dark:block"
@@ -132,7 +172,6 @@ export function OverviewPage({ data }: OverviewPageProps) {
 
         <div className="relative mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-20 lg:px-8 lg:pt-20 lg:pb-24">
           <div className="grid items-center gap-10 lg:grid-cols-12">
-            {/* Top-left Dual-Tone Display Headline */}
             <div className="space-y-6 lg:col-span-6">
               <h1 className="headline-balance text-4xl font-semibold tracking-tight sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
                 <span className="text-slate-950 dark:text-white">
@@ -150,7 +189,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                 </span>
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                Browse active university elections, inspect approved candidate platforms, and cast verifiable ballots directly on the Ethereum ledger—without a centralized database.
+                Browse active, upcoming, draft, and completed university elections, apply as a candidate, and cast verifiable ballots directly on the Ethereum ledger.
               </p>
 
               {walletAddress && (
@@ -172,21 +211,19 @@ export function OverviewPage({ data }: OverviewPageProps) {
               )}
             </div>
 
-            {/* Central Cryptographic Filament Visual */}
             <div className="lg:col-span-6">
               <HeroFilamentVisual />
             </div>
           </div>
 
-          {/* Bottom Split Row: Real On-Chain Metrics (Left) + Value Statement & Dual CTAs (Right) */}
           <div className="mt-10 grid items-end gap-10 border-t border-slate-300/80 pt-8 lg:grid-cols-12 dark:border-white/10">
             <div className="grid grid-cols-3 gap-6 lg:col-span-6">
               <div className="space-y-1">
                 <p className="font-mono text-2xl font-semibold text-slate-950 tabular-nums sm:text-3xl dark:text-white">
-                  {data.loading ? "…" : metricsReady ? openElections.length : "—"}
+                  {data.loading ? "…" : metricsReady ? data.elections.length : "—"}
                 </p>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Open Elections
+                  Total Elections
                 </p>
               </div>
               <div className="border-l border-slate-300/80 pl-6 space-y-1 dark:border-white/15">
@@ -213,7 +250,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                   Transparent campus ballots, enforced by smart contracts.
                 </p>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                  Anyone can inspect open elections and live results without a wallet. Connect MetaMask when registering, applying as a candidate, or casting your vote.
+                  Anyone can inspect elections and live results without a wallet. Connect MetaMask when registering, applying as a candidate, or casting your vote.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4">
@@ -255,9 +292,9 @@ export function OverviewPage({ data }: OverviewPageProps) {
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 {data.isAdmin
-                  ? "You are signed in with the administrator wallet. Manage student registrations, candidate applications, elections, and the audit log in Administration."
+                  ? "You are signed in with the administrator wallet. Save drafts, publish elections, review candidate applications, and manage student registrations in Administration."
                   : regStatus === RegistrationStatus.Approved
-                  ? "Your student registration is approved. You can vote in active elections and apply as a candidate for upcoming elections."
+                  ? "Your student registration is approved. You can vote in active elections and apply as a candidate for Draft elections."
                   : regStatus === RegistrationStatus.Pending
                   ? "Your student registration is Pending Review. Voting and candidate applications remain locked until an administrator approves your request."
                   : regStatus === RegistrationStatus.Rejected
@@ -310,16 +347,22 @@ export function OverviewPage({ data }: OverviewPageProps) {
         </section>
       )}
 
-      {/* LIVE ELECTION SECTION (Global Multi-User Audit Feed Removed from Overview) */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* ON-CHAIN ELECTIONS BY LIFECYCLE SECTION */}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 space-y-12">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
             <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
               Live Blockchain State
             </p>
             <h2 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl dark:text-slate-100">
-              Active Student Elections
+              Student Elections
             </h2>
+            {metricsReady && data.elections.length > 0 && (
+              <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                {activeElections.length} active · {upcomingElections.length} upcoming ·{" "}
+                {draftElections.length} draft · {completedElections.length} completed
+              </p>
+            )}
           </div>
           <Link
             to="/elections"
@@ -350,17 +393,17 @@ export function OverviewPage({ data }: OverviewPageProps) {
           <ErrorBanner message={data.error} onRetry={data.reload} />
         ) : data.loading ? (
           <CardSkeletonGrid count={3} />
-        ) : openElections.length === 0 ? (
+        ) : data.elections.length === 0 ? (
           <EmptyState
-            title="No elections are currently open for voting"
-            description="All live elections fetched from the Voting contract will appear here as soon as an election enters its active voting window."
+            title="No elections have been created on-chain yet"
+            description="Once the administrator saves or publishes an election on the Voting contract, it will appear here automatically."
             action={
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Link
                   to="/elections"
                   className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
                 >
-                  Browse All Elections
+                  Browse Directory
                 </Link>
                 {!walletAddress && (
                   <button
@@ -375,13 +418,37 @@ export function OverviewPage({ data }: OverviewPageProps) {
             }
           />
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {openElections.map((election) => (
-              <ElectionCard
-                key={election.id}
-                election={election}
-                walletVotedCandidateId={data.walletVotes[election.id]?.candidateId}
-              />
+          <div className="space-y-12">
+            {electionSections.map((section) => (
+              <div key={section.key} className="space-y-5">
+                <div className="flex items-baseline justify-between border-b border-slate-200 pb-3 dark:border-slate-800/80">
+                  <div>
+                    <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                      {section.eyebrow}
+                    </p>
+                    <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                      {section.title} ({section.elections.length})
+                    </h3>
+                  </div>
+                </div>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {section.elections.map((election) => (
+                    <ElectionCard
+                      key={election.id}
+                      election={election}
+                      walletVotedCandidateId={
+                        data.walletVotes[election.id]?.candidateId
+                      }
+                      candidateApplication={
+                        data.walletCandidateApps[election.id]
+                      }
+                      onApplyAsCandidate={(target) =>
+                        setApplyModalElection(target)
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -499,7 +566,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
         </div>
       </section>
 
-      {/* ELECTION PREVIEW — Upcoming Elections & Candidate Profiles */}
+      {/* ELECTION PREVIEW — Candidate Directory */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
@@ -604,6 +671,20 @@ export function OverviewPage({ data }: OverviewPageProps) {
           </div>
         )}
       </section>
+
+      <CandidateApplicationModal
+        election={applyModalElection}
+        isOpen={Boolean(applyModalElection)}
+        onClose={() => setApplyModalElection(null)}
+        isCurrentRegistered={data.isCurrentRegistered}
+        currentStudent={data.currentStudent}
+        existingApplication={
+          applyModalElection
+            ? data.walletCandidateApps[applyModalElection.id]
+            : undefined
+        }
+        onSubmitted={data.reload}
+      />
     </div>
   );
 }
