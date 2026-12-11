@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2, Eye, Wallet } from "lucide-react";
+import { ArrowRight, Award, CheckCircle2, Eye, Wallet } from "lucide-react";
 import { RegistrationStatus } from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
 import { useTransaction } from "../hooks/useTransaction";
 import { submitRegistrationRequest } from "../services/registry";
+import { BackButton } from "../components/common/BackButton";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -64,18 +65,29 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
     if (result) {
       setFullName("");
       setStudentId("");
+      data.reload();
     }
   };
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-      <div className="space-y-2 border-b border-slate-800/80 pb-6">
-        <p className="text-xs font-medium text-blue-400">Voter Eligibility</p>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+      <div className="flex items-center justify-between gap-4">
+        <BackButton fallbackTo="/" label="Back" />
+      </div>
+
+      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+        <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
+          Voter Eligibility
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
           Student Registration
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-          Submit your wallet address and academic identifier to <code className="font-mono text-slate-300">StudentRegistry.sol</code>. Only administrator-approved students are eligible to vote.
+        <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          Submit your wallet address and academic identifier to{" "}
+          <code className="font-mono text-slate-800 dark:text-slate-300">
+            StudentRegistry.sol
+          </code>
+          . Administrator approval unlocks both voting access and candidate applications.
         </p>
       </div>
 
@@ -125,11 +137,13 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
       ) : (
         <div className="space-y-6">
           {/* Current Status Card */}
-          <div className="rounded-2xl border border-slate-800/80 bg-[#0B1120] p-6 sm:p-8 space-y-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
-                <p className="text-xs text-slate-400">Connected Wallet</p>
-                <p className="font-mono text-sm text-slate-100 tabular-nums">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Connected Wallet
+                </p>
+                <p className="font-mono text-sm text-slate-900 dark:text-slate-100 tabular-nums">
                   {shortenAddress(walletAddress, 8)}
                 </p>
               </div>
@@ -137,22 +151,28 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
             </div>
 
             {status !== RegistrationStatus.None && student && (
-              <dl className="grid gap-4 border-t border-slate-800/80 pt-5 text-xs sm:grid-cols-3">
+              <dl className="grid gap-4 border-t border-slate-200 pt-5 text-xs sm:grid-cols-3 dark:border-slate-800/80">
                 <div>
-                  <dt className="text-slate-400">Registered Name</dt>
-                  <dd className="mt-1 text-sm font-medium text-slate-100">
+                  <dt className="text-slate-500 dark:text-slate-400">
+                    Registered Name
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-slate-950 dark:text-slate-100">
                     {student.name}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Student ID</dt>
-                  <dd className="mt-1 font-mono text-sm text-slate-100">
+                  <dt className="text-slate-500 dark:text-slate-400">
+                    Student ID
+                  </dt>
+                  <dd className="mt-1 font-mono text-sm text-slate-950 dark:text-slate-100">
                     {student.studentId}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400">Last Updated</dt>
-                  <dd className="mt-1 font-mono text-slate-300 tabular-nums">
+                  <dt className="text-slate-500 dark:text-slate-400">
+                    Last Updated
+                  </dt>
+                  <dd className="mt-1 font-mono text-slate-700 dark:text-slate-300 tabular-nums">
                     {formatTimestamp(student.updatedAt)}
                   </dd>
                 </div>
@@ -160,36 +180,45 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
             )}
 
             {status === RegistrationStatus.Approved && (
-              <div className="flex flex-col gap-3 border-t border-slate-800/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
-                <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-400">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Your wallet is approved to vote in all active elections.
+              <div className="flex flex-col gap-4 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  Your wallet is approved to vote and apply as a candidate.
                 </span>
-                <Link
-                  to="/vote"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap self-start"
-                >
-                  Enter Voting Booth
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    to="/apply"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    Apply as Candidate
+                  </Link>
+                  <Link
+                    to="/vote"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                  >
+                    Enter Voting Booth
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             )}
 
             {status === RegistrationStatus.Pending && (
-              <p className="border-t border-slate-800/80 pt-5 text-xs leading-relaxed text-amber-300/90">
-                Your registration request is queued on-chain. Once the election administrator approves your request, voting access unlocks automatically.
+              <p className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-amber-800 dark:border-slate-800/80 dark:text-amber-300/90">
+                Your registration request is queued on-chain for administrator review. Pending students cannot vote or apply as candidates until approved.
               </p>
             )}
 
             {status === RegistrationStatus.Rejected && (
-              <p className="border-t border-slate-800/80 pt-5 text-xs leading-relaxed text-rose-300/90">
+              <p className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-rose-700 dark:border-slate-800/80 dark:text-rose-300/90">
                 Your previous registration request was rejected and your claimed Student ID was released. You may submit a new registration request below with corrected details.
               </p>
             )}
 
             {status === RegistrationStatus.Revoked && (
-              <p className="border-t border-slate-800/80 pt-5 text-xs leading-relaxed text-rose-300/90">
-                Your wallet authorization has been revoked by the administrator. Revoked wallets cannot self-re-register and must be explicitly restored by an administrator.
+              <p className="border-t border-slate-200 pt-5 text-xs leading-relaxed text-rose-700 dark:border-slate-800/80 dark:text-rose-300/90">
+                Your wallet authorization has been revoked by the administrator. Revoked wallets cannot vote or self-re-register and must be explicitly restored by an administrator.
               </p>
             )}
           </div>
@@ -198,15 +227,15 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
           {canSubmitForm && (
             <form
               onSubmit={(e) => void handleSubmit(e)}
-              className="rounded-2xl border border-slate-800/80 bg-[#0B1120] p-6 sm:p-8 space-y-5"
+              className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
             >
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold text-slate-100">
+                <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
                   {status === RegistrationStatus.Rejected
                     ? "Submit Updated Registration Request"
                     : "Submit Registration Request"}
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Provide your official full name and academic student identifier.
                 </p>
               </div>
@@ -215,7 +244,7 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
                 <div>
                   <label
                     htmlFor="student-name"
-                    className="block text-xs font-medium text-slate-300"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                   >
                     Full Name
                   </label>
@@ -225,13 +254,13 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Nadia Benali"
-                    className="mt-1.5 w-full rounded-lg border border-slate-800 bg-[#060A15] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="student-id"
-                    className="block text-xs font-medium text-slate-300"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                   >
                     Student ID
                   </label>
@@ -241,22 +270,26 @@ export function RegistrationPage({ data }: { data: VoteChainOverviewState }) {
                     value={studentId}
                     onChange={(e) => setStudentId(e.target.value)}
                     placeholder="e.g. STU-2026-0412"
-                    className="mt-1.5 w-full rounded-lg border border-slate-800 bg-[#060A15] px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#080D1A] p-4 text-xs leading-relaxed text-slate-400">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-400">
                 <div className="flex items-start gap-2.5">
-                  <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-400" />
+                  <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
                   <p>
-                    <strong>Public On-Chain Record:</strong> Your wallet address, full name, and student ID are stored in <code className="font-mono text-slate-300">StudentRegistry</code> and emitted in public blockchain events.
+                    <strong>Public On-Chain Record:</strong> Your wallet address, full name, and student ID are stored in{" "}
+                    <code className="font-mono text-slate-800 dark:text-slate-300">
+                      StudentRegistry
+                    </code>{" "}
+                    and emitted in public blockchain events.
                   </p>
                 </div>
               </div>
 
               {validationError && (
-                <p className="text-xs font-medium text-rose-400">
+                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
                   {validationError}
                 </p>
               )}

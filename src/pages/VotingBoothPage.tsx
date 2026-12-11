@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Eye,
   ShieldAlert,
+  Vote,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   EffectiveElectionState,
@@ -16,6 +17,7 @@ import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
 import { useTransaction } from "../hooks/useTransaction";
 import { castVoteTx } from "../services/voting";
+import { BackButton } from "../components/common/BackButton";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -25,8 +27,6 @@ import {
   TransactionStatusPanel,
 } from "../components/common/FeedbackPrimitives";
 import { formatTimeRemaining, shortenAddress } from "../utils/format";
-
-type BoothStep = "select" | "review" | "receipt";
 
 export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -48,6 +48,7 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
 
   const txRunner = useTransaction();
 
+  // Voting Booth displays ONLY active (Open) elections and officially approved candidates
   const openElections = useMemo(
     () =>
       data.elections.filter(
@@ -63,9 +64,9 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
   const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(
     null
   );
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [acknowledgedPublicBallot, setAcknowledgedPublicBallot] =
     useState(false);
-  const [step, setStep] = useState<BoothStep>("select");
 
   useEffect(() => {
     if (requestedId && openElections.some((e) => e.id === requestedId)) {
@@ -78,6 +79,18 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
       setSelectedElectionId(openElections[0].id);
     }
   }, [openElections, requestedId, selectedElectionId]);
+
+  // Close confirmation dialog on Escape when not awaiting a wallet/tx response
+  useEffect(() => {
+    if (!confirmDialogOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !txRunner.isBusy) {
+        setConfirmDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmDialogOpen, txRunner.isBusy]);
 
   const activeElection = useMemo(
     () => openElections.find((e) => e.id === selectedElectionId) ?? null,
@@ -95,13 +108,22 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
     ? data.walletVotes[activeElection.id]
     : undefined;
 
+  const regStatus = data.currentStudent?.status ?? RegistrationStatus.None;
+
   const handleSelectElection = (id: number) => {
     setSelectedElectionId(id);
     setSelectedCandidateId(null);
+    setConfirmDialogOpen(false);
     setAcknowledgedPublicBallot(false);
-    setStep("select");
     txRunner.reset();
     setSearchParams({ election: String(id) });
+  };
+
+  const handleOpenConfirmDialog = () => {
+    if (!selectedCandidate || walletVote?.hasVoted) return;
+    txRunner.reset();
+    setAcknowledgedPublicBallot(false);
+    setConfirmDialogOpen(true);
   };
 
   const handleCastVote = async () => {
@@ -116,19 +138,36 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
       )
     );
     if (result) {
-      setStep("receipt");
+      setConfirmDialogOpen(false);
+      data.reload();
     }
   };
 
+  const eligibilityReason =
+    regStatus === RegistrationStatus.Pending
+      ? "Your student registration is currently Pending Review. Only administrator-approved students can cast votes in open elections."
+      : regStatus === RegistrationStatus.Rejected
+      ? "Your student registration request was Rejected. Update and resubmit your registration details to become eligible."
+      : regStatus === RegistrationStatus.Revoked
+      ? "Your student voting authorization has been Revoked by the administrator."
+      : "Your connected wallet is not yet registered in StudentRegistry. Submit a student registration request and obtain approval before voting.";
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-      <div className="space-y-2 border-b border-slate-800/80 pb-6">
-        <p className="text-xs font-medium text-blue-400">On-Chain Ballot</p>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+      <div className="flex items-center justify-between gap-4">
+        <BackButton fallbackTo="/elections" label="Back" />
+      </div>
+
+      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
+          <Vote className="h-4 w-4" />
+          <span>On-Chain Ballot</span>
+        </div>
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
           Voting Booth
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-          Select a candidate from an active election, review your selection, and sign the transaction with MetaMask.
+        <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          Select an official candidate from an active election, click Vote to review your choice, and confirm in MetaMask.
         </p>
       </div>
 
@@ -176,33 +215,29 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
       ) : data.loading ? (
         <CardSkeletonGrid count={2} />
       ) : !data.isCurrentRegistered ? (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-950/15 p-6 sm:p-8 space-y-4">
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 sm:p-8 space-y-4 dark:border-amber-500/30 dark:bg-amber-950/15">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <div className="space-y-2">
-              <h2 className="text-lg font-semibold text-slate-100">
-                Approved Student Registration Required
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                Approved Student Status Required to Vote
               </h2>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                 <span className="font-mono tabular-nums">
                   {shortenAddress(walletAddress)}
                 </span>
                 <span aria-hidden="true">·</span>
-                <RegistrationStatusText
-                  status={
-                    data.currentStudent?.status ?? RegistrationStatus.None
-                  }
-                />
+                <RegistrationStatusText status={regStatus} />
               </div>
-              <p className="max-w-xl text-sm leading-relaxed text-slate-300">
-                Only students with Approved status in <code className="font-mono">StudentRegistry</code> are eligible to cast votes. Submit or verify your registration status first.
+              <p className="max-w-xl text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                {eligibilityReason}
               </p>
               <div className="pt-2">
                 <Link
                   to="/register"
                   className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
                 >
-                  Go to Student Registration
+                  Open Student Registration
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -212,11 +247,11 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
       ) : openElections.length === 0 ? (
         <EmptyState
           title="No active elections are currently open"
-          description="There are no elections in their active voting window right now. Explore upcoming or finalized elections in the directory."
+          description="Only elections in their active voting window appear in the Voting Booth. Explore upcoming or finalized elections in the directory."
           action={
             <Link
               to="/elections"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Explore Elections
             </Link>
@@ -224,10 +259,10 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
         />
       ) : (
         <div className="space-y-8">
-          {/* Election Selector */}
+          {/* Active Election Selector */}
           <div className="space-y-3">
-            <p className="text-xs font-medium text-slate-400">
-              Open Elections ({openElections.length})
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Active Elections ({openElections.length})
             </p>
             <div className="flex flex-wrap gap-2">
               {openElections.map((election) => {
@@ -240,16 +275,18 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
                     onClick={() => handleSelectElection(election.id)}
                     className={`rounded-lg border px-4 py-2.5 text-left text-xs transition-colors ${
                       isSelected
-                        ? "border-blue-500 bg-[#101C36] text-white"
-                        : "border-slate-800 bg-[#0B1120] text-slate-300 hover:border-slate-700"
+                        ? "border-blue-500 bg-blue-50 text-blue-950 dark:bg-[#101C36] dark:text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-300 dark:hover:border-slate-700"
                     }`}
                   >
-                    <span className="font-mono text-slate-400 tabular-nums">
+                    <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                       #{election.id}
                     </span>{" "}
                     <span className="font-semibold">{election.title}</span>
                     {votedHere && (
-                      <span className="ml-2 text-emerald-400">· Voted</span>
+                      <span className="ml-2 text-emerald-600 dark:text-emerald-400">
+                        · Voted
+                      </span>
                     )}
                   </button>
                 );
@@ -257,56 +294,35 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
             </div>
           </div>
 
+          {/* Persistent Transaction Status Banner after voting or failure */}
+          {txRunner.phase !== "idle" && !confirmDialogOpen && (
+            <TransactionStatusPanel
+              phase={txRunner.phase}
+              pendingHash={txRunner.pendingHash}
+              receipt={txRunner.receipt}
+              errorMessage={txRunner.errorMessage}
+              onDismiss={txRunner.reset}
+            />
+          )}
+
           {activeElection && (
             <>
-              {/* Step Indicator */}
-              <div className="flex items-center gap-6 border-b border-slate-800/80 pb-4 text-xs">
-                <span
-                  className={
-                    step === "select"
-                      ? "font-semibold text-blue-400"
-                      : "text-slate-400"
-                  }
-                >
-                  01. Select Candidate
-                </span>
-                <span className="text-slate-700">/</span>
-                <span
-                  className={
-                    step === "review"
-                      ? "font-semibold text-blue-400"
-                      : "text-slate-400"
-                  }
-                >
-                  02. Review Ballot
-                </span>
-                <span className="text-slate-700">/</span>
-                <span
-                  className={
-                    step === "receipt"
-                      ? "font-semibold text-blue-400"
-                      : "text-slate-400"
-                  }
-                >
-                  03. Confirmation Receipt
-                </span>
-              </div>
-
-              {/* Already Voted State (when not just completed in current session) */}
-              {walletVote?.hasVoted && step !== "receipt" ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-6 space-y-3">
-                  <div className="flex items-center gap-2.5 text-emerald-400">
+              {walletVote?.hasVoted ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 space-y-3 dark:border-emerald-500/30 dark:bg-emerald-950/15">
+                  <div className="flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-5 w-5" />
-                    <h2 className="text-base font-semibold text-slate-100">
-                      Ballot Already Recorded for {activeElection.title}
+                    <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                      Ballot Recorded for {activeElection.title}
                     </h2>
                   </div>
-                  <p className="text-sm text-slate-300">
-                    Your wallet ({shortenAddress(walletAddress)}) already cast a vote for{" "}
-                    <span className="font-semibold text-white">
-                      Candidate #{walletVote.candidateId}
-                    </span>
-                    . One vote per student per election is enforced on-chain.
+                  <p className="text-sm text-slate-700 dark:text-slate-300">
+                    Your wallet ({shortenAddress(walletAddress)}) cast its ballot for{" "}
+                    <span className="font-semibold text-slate-950 dark:text-white">
+                      {activeElection.candidates.find(
+                        (c) => c.id === walletVote.candidateId
+                      )?.name ?? `Candidate #${walletVote.candidateId}`}
+                    </span>{" "}
+                    (Candidate #{walletVote.candidateId}). One vote per approved student per election is enforced on-chain.
                   </p>
                   <div className="flex flex-wrap gap-3 pt-2">
                     <Link
@@ -317,195 +333,219 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
                     </Link>
                     <Link
                       to="/activity"
-                      className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                      className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       View My Activity
                     </Link>
                   </div>
                 </div>
-              ) : step === "select" ? (
+              ) : (
                 <div className="space-y-6">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <h2 className="text-xl font-semibold text-slate-100">
+                      <h2 className="text-xl font-semibold text-slate-950 dark:text-slate-100">
                         {activeElection.title}
                       </h2>
-                      <p className="text-sm text-slate-400">
+                      <p className="text-sm text-slate-600 dark:text-slate-400">
                         {activeElection.description}
                       </p>
                     </div>
-                    <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                    <span className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums shrink-0">
                       {formatTimeRemaining(activeElection.endTime)}
                     </span>
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {activeElection.candidates.map((candidate) => {
-                      const isPicked = selectedCandidateId === candidate.id;
-                      return (
-                        <button
-                          key={candidate.id}
-                          type="button"
-                          onClick={() => setSelectedCandidateId(candidate.id)}
-                          aria-pressed={isPicked}
-                          className={`flex flex-col justify-between rounded-xl border p-6 text-left transition-colors ${
-                            isPicked
-                              ? "border-blue-500 bg-[#101C36]"
-                              : "border-slate-800 bg-[#0B1120] hover:border-slate-700"
-                          }`}
-                        >
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="font-mono text-xs text-blue-400 tabular-nums">
-                                Candidate #{candidate.id}
-                              </span>
-                              {isPicked && (
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-300">
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Selected
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-lg font-semibold text-slate-100">
-                              {candidate.name}
-                            </p>
-                            <p className="text-sm leading-relaxed text-slate-400">
-                              {candidate.description}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={!selectedCandidate}
-                      onClick={() => {
-                        txRunner.reset();
-                        setStep("review");
-                      }}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Review Selection
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ) : step === "review" && selectedCandidate ? (
-                <div className="rounded-2xl border border-slate-800 bg-[#0B1120] p-6 sm:p-8 space-y-6">
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-blue-400">
-                      Confirm On-Chain Vote
-                    </p>
-                    <h2 className="text-xl font-semibold text-slate-100">
-                      Review Your Ballot Before Signing
-                    </h2>
-                  </div>
-
-                  <dl className="grid gap-4 border-y border-slate-800/80 py-5 text-sm sm:grid-cols-3">
-                    <div>
-                      <dt className="text-xs text-slate-400">Election</dt>
-                      <dd className="mt-1 font-semibold text-slate-100">
-                        #{activeElection.id} · {activeElection.title}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-slate-400">
-                        Selected Candidate
-                      </dt>
-                      <dd className="mt-1 font-semibold text-blue-400">
-                        #{selectedCandidate.id} · {selectedCandidate.name}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-slate-400">Voter Wallet</dt>
-                      <dd className="mt-1 font-mono text-xs text-slate-200 tabular-nums">
-                        {shortenAddress(walletAddress, 6)}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div className="rounded-xl border border-slate-800 bg-[#080D1A] p-4 text-xs leading-relaxed text-slate-300">
-                    <div className="flex items-start gap-2.5">
-                      <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-400" />
-                      <p>
-                        <strong>Public Ledger Transparency:</strong> Votes are immutable once mined and cannot be changed. Individual ballot choices (<code className="font-mono">VoteCast</code> events and <code className="font-mono">getStudentVote</code>) are publicly visible on-chain and not anonymous.
-                      </p>
-                    </div>
-                  </div>
-
-                  <label className="flex items-start gap-3 text-xs text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={acknowledgedPublicBallot}
-                      onChange={(e) =>
-                        setAcknowledgedPublicBallot(e.target.checked)
-                      }
-                      className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-900 accent-blue-600"
+                  {activeElection.candidates.length === 0 ? (
+                    <EmptyState
+                      title="No approved candidates on this ballot"
+                      description="There are currently no approved candidates registered for this active election."
                     />
-                    <span>
-                      I confirm my selection of <strong>{selectedCandidate.name}</strong> and understand that this vote is permanent and publicly verifiable on-chain.
-                    </span>
-                  </label>
+                  ) : (
+                    <>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        {activeElection.candidates.map((candidate) => {
+                          const isPicked =
+                            selectedCandidateId === candidate.id;
+                          return (
+                            <button
+                              key={candidate.id}
+                              type="button"
+                              onClick={() =>
+                                setSelectedCandidateId(candidate.id)
+                              }
+                              aria-pressed={isPicked}
+                              className={`flex flex-col justify-between rounded-xl border p-6 text-left transition-colors ${
+                                isPicked
+                                  ? "border-blue-500 bg-blue-50/70 shadow-xs dark:bg-[#101C36]"
+                                  : "border-slate-200 bg-white shadow-xs hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1120] dark:shadow-none dark:hover:border-slate-700"
+                              }`}
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-mono text-xs text-blue-600 dark:text-blue-400 tabular-nums">
+                                    Candidate #{candidate.id}
+                                  </span>
+                                  {isPicked && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300">
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      Selected
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                                  {candidate.name}
+                                </p>
+                                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                                  {candidate.description}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                  <TransactionStatusPanel
-                    phase={txRunner.phase}
-                    pendingHash={txRunner.pendingHash}
-                    receipt={txRunner.receipt}
-                    errorMessage={txRunner.errorMessage}
-                    onDismiss={txRunner.reset}
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <button
-                      type="button"
-                      disabled={txRunner.isBusy}
-                      onClick={() => setStep("select")}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" />
-                      Change Candidate
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!acknowledgedPublicBallot || txRunner.isBusy}
-                      onClick={() => void handleCastVote()}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {txRunner.isBusy
-                        ? "Submitting Vote..."
-                        : "Confirm & Sign Vote"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  <TransactionStatusPanel
-                    phase={txRunner.phase}
-                    pendingHash={txRunner.pendingHash}
-                    receipt={txRunner.receipt}
-                    errorMessage={txRunner.errorMessage}
-                  />
-                  <div className="flex flex-wrap gap-3">
-                    <Link
-                      to={`/results?election=${activeElection.id}`}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
-                    >
-                      View Updated Results
-                    </Link>
-                    <Link
-                      to="/activity"
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
-                    >
-                      Inspect My Activity
-                    </Link>
-                  </div>
+                      <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80">
+                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                          {selectedCandidate
+                            ? `Selected: ${selectedCandidate.name} (Candidate #${selectedCandidate.id})`
+                            : "Select a candidate card above to cast your vote."}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={!selectedCandidate || txRunner.isBusy}
+                          onClick={handleOpenConfirmDialog}
+                          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+                        >
+                          <Vote className="h-4 w-4" />
+                          Vote
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </>
           )}
+        </div>
+      )}
+
+      {/* Confirmation Modal Dialog Before Signing */}
+      {confirmDialogOpen && activeElection && selectedCandidate && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!txRunner.isBusy) setConfirmDialogOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-vote-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-5 dark:border-slate-800 dark:bg-[#0B1120]"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                  Confirm On-Chain Vote
+                </p>
+                <h2
+                  id="confirm-vote-title"
+                  className="text-xl font-semibold text-slate-950 dark:text-slate-100"
+                >
+                  Confirm Your Ballot Before Signing
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={txRunner.isBusy}
+                onClick={() => setConfirmDialogOpen(false)}
+                aria-label="Close confirmation dialog"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <dl className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm dark:border-slate-800 dark:bg-[#080D1A]">
+              <div>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">
+                  Election
+                </dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
+                  #{activeElection.id} · {activeElection.title}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">
+                  Selected Candidate
+                </dt>
+                <dd className="mt-0.5 font-semibold text-blue-600 dark:text-blue-400">
+                  #{selectedCandidate.id} · {selectedCandidate.name}
+                </dd>
+                <dd className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                  {selectedCandidate.description}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">
+                  Voter Wallet
+                </dt>
+                <dd className="mt-0.5 font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                  {walletAddress ? shortenAddress(walletAddress, 6) : ""}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-300">
+              <div className="flex items-start gap-2.5">
+                <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                <p>
+                  <strong>Immutable Public Ballot:</strong> Once signed in MetaMask and mined, your vote cannot be changed or cast twice. Vote choices are publicly auditable on-chain.
+                </p>
+              </div>
+            </div>
+
+            <label className="flex items-start gap-3 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={acknowledgedPublicBallot}
+                disabled={txRunner.isBusy}
+                onChange={(e) => setAcknowledgedPublicBallot(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 bg-white accent-blue-600 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <span>
+                I confirm my vote for <strong>{selectedCandidate.name}</strong> and understand this transaction is permanent.
+              </span>
+            </label>
+
+            <TransactionStatusPanel
+              phase={txRunner.phase}
+              pendingHash={txRunner.pendingHash}
+              receipt={txRunner.receipt}
+              errorMessage={txRunner.errorMessage}
+              onDismiss={txRunner.reset}
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                disabled={txRunner.isBusy}
+                onClick={() => setConfirmDialogOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-transparent dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!acknowledgedPublicBallot || txRunner.isBusy}
+                onClick={() => void handleCastVote()}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {txRunner.isBusy ? "Submitting Vote..." : "Confirm & Sign Vote"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

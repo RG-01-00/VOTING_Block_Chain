@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import { useTheme } from "../../context/ThemeContext";
 
 const FILAMENT_PATHS = [
   "M 240 240 C 210 175, 165 130, 92 74",
@@ -18,13 +19,20 @@ const FILAMENT_PATHS = [
 ];
 
 export function HeroFilamentVisual() {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
   return (
     <div
       className="pointer-events-none relative flex h-[340px] w-full items-center justify-center sm:h-[420px]"
       aria-hidden="true"
     >
       {/* Core atmospheric glow */}
-      <div className="absolute h-64 w-64 rounded-full bg-blue-500/20 blur-3xl" />
+      <div
+        className={`absolute h-64 w-64 rounded-full blur-3xl ${
+          isLight ? "bg-blue-500/20" : "bg-blue-500/20"
+        }`}
+      />
 
       <motion.svg
         viewBox="0 0 480 480"
@@ -35,16 +43,37 @@ export function HeroFilamentVisual() {
       >
         <defs>
           <radialGradient id="votechainCoreGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-            <stop offset="28%" stopColor="#93C5FD" stopOpacity="0.85" />
-            <stop offset="65%" stopColor="#2563EB" stopOpacity="0.24" />
-            <stop offset="100%" stopColor="#050814" stopOpacity="0" />
+            {isLight ? (
+              <>
+                <stop offset="0%" stopColor="#1D4ED8" stopOpacity="0.95" />
+                <stop offset="28%" stopColor="#3B82F6" stopOpacity="0.55" />
+                <stop offset="65%" stopColor="#60A5FA" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="#EFF6FF" stopOpacity="0" />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+                <stop offset="28%" stopColor="#93C5FD" stopOpacity="0.85" />
+                <stop offset="65%" stopColor="#2563EB" stopOpacity="0.24" />
+                <stop offset="100%" stopColor="#050814" stopOpacity="0" />
+              </>
+            )}
           </radialGradient>
 
           <linearGradient id="filamentStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.55" />
-            <stop offset="50%" stopColor="#60A5FA" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0.06" />
+            {isLight ? (
+              <>
+                <stop offset="0%" stopColor="#1E3A8A" stopOpacity="0.55" />
+                <stop offset="50%" stopColor="#2563EB" stopOpacity="0.38" />
+                <stop offset="100%" stopColor="#93C5FD" stopOpacity="0.16" />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.55" />
+                <stop offset="50%" stopColor="#60A5FA" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0.06" />
+              </>
+            )}
           </linearGradient>
         </defs>
 
@@ -54,8 +83,8 @@ export function HeroFilamentVisual() {
           cy="240"
           r="92"
           fill="none"
-          stroke="#60A5FA"
-          strokeOpacity="0.14"
+          stroke={isLight ? "#2563EB" : "#60A5FA"}
+          strokeOpacity={isLight ? "0.24" : "0.14"}
           strokeWidth="1"
           strokeDasharray="4 6"
         />
@@ -64,8 +93,8 @@ export function HeroFilamentVisual() {
           cy="240"
           r="156"
           fill="none"
-          stroke="#94A3B8"
-          strokeOpacity="0.1"
+          stroke={isLight ? "#64748B" : "#94A3B8"}
+          strokeOpacity={isLight ? "0.2" : "0.1"}
           strokeWidth="1"
         />
 
@@ -76,7 +105,7 @@ export function HeroFilamentVisual() {
             d={d}
             fill="none"
             stroke="url(#filamentStroke)"
-            strokeWidth={i % 3 === 0 ? "1.2" : "0.85"}
+            strokeWidth={i % 3 === 0 ? "1.35" : "0.95"}
             initial={{ pathLength: 0.25, opacity: 0.35 }}
             animate={{ pathLength: 1, opacity: [0.45, 0.78, 0.45] }}
             transition={{
@@ -93,7 +122,12 @@ export function HeroFilamentVisual() {
 
         {/* Luminous cryptographic hub */}
         <circle cx="240" cy="240" r="68" fill="url(#votechainCoreGlow)" />
-        <circle cx="240" cy="240" r="10" fill="#FFFFFF" />
+        <circle
+          cx="240"
+          cy="240"
+          r="10"
+          fill={isLight ? "#1D4ED8" : "#FFFFFF"}
+        />
       </motion.svg>
     </div>
   );

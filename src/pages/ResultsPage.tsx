@@ -16,7 +16,9 @@ import {
 import { Search } from "lucide-react";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
+import { useTheme } from "../context/ThemeContext";
 import { lookupVoterChoice } from "../services/voting";
+import { BackButton } from "../components/common/BackButton";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -32,16 +34,19 @@ import {
 } from "../utils/format";
 
 const CHART_COLORS = [
+  "#2563EB",
   "#3B82F6",
-  "#60A5FA",
-  "#1D4ED8",
-  "#38BDF8",
-  "#818CF8",
-  "#2DD4BF",
+  "#0EA5E9",
+  "#6366F1",
+  "#14B8A6",
+  "#F59E0B",
 ];
 
 export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
   const {
     config,
     configErrors,
@@ -127,18 +132,46 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
     }
   };
 
+  const chartGridColor = isLight
+    ? "rgba(148,163,184,0.28)"
+    : "rgba(148,163,184,0.12)";
+  const chartAxisColor = isLight ? "#475569" : "#94A3B8";
+  const tooltipStyle = isLight
+    ? {
+        backgroundColor: "#FFFFFF",
+        border: "1px solid #E2E8F0",
+        borderRadius: "8px",
+        color: "#0F172A",
+        fontSize: "12px",
+      }
+    : {
+        backgroundColor: "#080D1A",
+        border: "1px solid #1E293B",
+        borderRadius: "8px",
+        color: "#F1F5F9",
+        fontSize: "12px",
+      };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-      <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex items-center justify-between gap-4">
+        <BackButton fallbackTo="/elections" label="Back" />
+      </div>
+
+      <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800/80">
         <div className="space-y-2">
-          <p className="text-xs font-medium text-blue-400">
+          <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
             On-Chain Analytics
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
             Results & Analytics
           </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-            Real-time candidate vote totals and public voter verification computed directly from <code className="font-mono text-slate-300">Voting.sol</code>.
+          <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            Real-time candidate vote totals and public voter verification computed directly from{" "}
+            <code className="font-mono text-slate-800 dark:text-slate-300">
+              Voting.sol
+            </code>
+            .
           </p>
         </div>
       </div>
@@ -184,11 +217,11 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                 }}
                 className={`rounded-lg border px-4 py-2 text-xs font-medium transition-colors ${
                   election.id === selectedElection?.id
-                    ? "border-blue-500 bg-[#101C36] text-white"
-                    : "border-slate-800 bg-[#0B1120] text-slate-300 hover:border-slate-700"
+                    ? "border-blue-500 bg-blue-50 text-blue-950 dark:bg-[#101C36] dark:text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-300 dark:hover:border-slate-700"
                 }`}
               >
-                <span className="font-mono text-slate-400 tabular-nums">
+                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                   #{election.id}
                 </span>{" "}
                 {election.title}
@@ -199,9 +232,11 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
           {selectedElection && (
             <div className="space-y-8">
               {/* Summary Strip */}
-              <div className="grid gap-4 rounded-xl border border-slate-800/80 bg-[#0B1120] p-6 sm:grid-cols-4">
+              <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400">Effective State</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Effective State
+                  </p>
                   <ElectionStateText
                     state={selectedElection.state.effectiveStatus}
                   />
@@ -211,14 +246,18 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400">Total Votes Cast</p>
-                  <p className="font-mono text-2xl font-semibold text-white tabular-nums">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Total Votes Cast
+                  </p>
+                  <p className="font-mono text-2xl font-semibold text-slate-950 dark:text-white tabular-nums">
                     {selectedElection.totalVotes}
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400">Turnout vs Approved</p>
-                  <p className="font-mono text-2xl font-semibold text-white tabular-nums">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Turnout vs Approved
+                  </p>
+                  <p className="font-mono text-2xl font-semibold text-slate-950 dark:text-white tabular-nums">
                     {data.approvedCount > 0
                       ? `${Math.min(
                           100,
@@ -231,15 +270,17 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400">Scheduled End</p>
-                  <p className="font-mono text-xs text-slate-200 tabular-nums">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Scheduled End
+                  </p>
+                  <p className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
                     {formatTimestamp(selectedElection.endTime)}
                   </p>
                 </div>
               </div>
 
               {selectedElection.state.activePastEndTime && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-950/15 px-5 py-3.5 text-xs text-amber-200">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/15 dark:text-amber-200">
                   Note: This election is still marked <strong>Active</strong> in contract storage, but its scheduled end timestamp has passed. Voting is closed on-chain while awaiting administrator finalization.
                 </div>
               )}
@@ -247,13 +288,13 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
               {/* Charts Grid */}
               {selectedElection.candidates.length === 0 ? (
                 <EmptyState
-                  title="No candidates registered for this election"
-                  description="Vote distribution charts will render once candidates are added."
+                  title="No approved candidates registered for this election"
+                  description="Vote distribution charts will render once approved candidates are added."
                 />
               ) : (
                 <div className="grid gap-6 lg:grid-cols-12">
-                  <div className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-6 lg:col-span-7">
-                    <h2 className="mb-4 text-sm font-semibold text-slate-100">
+                  <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                    <h2 className="mb-4 text-sm font-semibold text-slate-950 dark:text-slate-100">
                       Votes by Candidate
                     </h2>
                     <div className="h-72 w-full">
@@ -264,29 +305,21 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                         >
                           <CartesianGrid
                             strokeDasharray="3 3"
-                            stroke="rgba(148,163,184,0.12)"
+                            stroke={chartGridColor}
                           />
                           <XAxis
                             dataKey="name"
-                            stroke="#94A3B8"
+                            stroke={chartAxisColor}
                             fontSize={12}
                             tickLine={false}
                           />
                           <YAxis
                             allowDecimals={false}
-                            stroke="#94A3B8"
+                            stroke={chartAxisColor}
                             fontSize={12}
                             tickLine={false}
                           />
-                          <Tooltip
-                            contentStyle={{
-                              backgroundColor: "#080D1A",
-                              border: "1px solid #1E293B",
-                              borderRadius: "8px",
-                              color: "#F1F5F9",
-                              fontSize: "12px",
-                            }}
-                          />
+                          <Tooltip contentStyle={tooltipStyle} />
                           <Bar dataKey="votes" radius={[6, 6, 0, 0]}>
                             {chartData.map((_, index) => (
                               <Cell
@@ -302,12 +335,12 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-6 lg:col-span-5">
-                    <h2 className="mb-4 text-sm font-semibold text-slate-100">
+                  <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                    <h2 className="mb-4 text-sm font-semibold text-slate-950 dark:text-slate-100">
                       Vote Share Distribution
                     </h2>
                     {selectedElection.totalVotes === 0 ? (
-                      <div className="flex h-72 items-center justify-center text-center text-xs text-slate-400">
+                      <div className="flex h-72 items-center justify-center text-center text-xs text-slate-500 dark:text-slate-400">
                         No votes have been cast in this election yet.
                       </div>
                     ) : (
@@ -333,15 +366,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                                 />
                               ))}
                             </Pie>
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "#080D1A",
-                                border: "1px solid #1E293B",
-                                borderRadius: "8px",
-                                color: "#F1F5F9",
-                                fontSize: "12px",
-                              }}
-                            />
+                            <Tooltip contentStyle={tooltipStyle} />
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
@@ -351,15 +376,15 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
               )}
 
               {/* Tabular Results Breakdown */}
-              <div className="overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B1120]">
-                <div className="border-b border-slate-800/80 px-6 py-4">
-                  <h2 className="text-sm font-semibold text-slate-100">
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+                <div className="border-b border-slate-200 px-6 py-4 dark:border-slate-800/80">
+                  <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-100">
                     Candidate Tally Table
                   </h2>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-800/80 text-xs text-slate-400">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600 dark:border-slate-800/80 dark:bg-transparent dark:text-slate-400">
                       <tr>
                         <th className="px-6 py-3 font-medium">ID</th>
                         <th className="px-6 py-3 font-medium">Candidate</th>
@@ -372,7 +397,7 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
                       {selectedElection.candidates.map((cand) => {
                         const pct =
                           selectedElection.totalVotes > 0
@@ -384,21 +409,21 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                         return (
                           <tr
                             key={cand.id}
-                            className="hover:bg-slate-900/40 transition-colors"
+                            className="hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors"
                           >
-                            <td className="px-6 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                            <td className="px-6 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                               #{cand.id}
                             </td>
-                            <td className="px-6 py-3.5 font-medium text-slate-100">
+                            <td className="px-6 py-3.5 font-medium text-slate-950 dark:text-slate-100">
                               {cand.name}
                             </td>
-                            <td className="px-6 py-3.5 text-xs text-slate-400">
+                            <td className="px-6 py-3.5 text-xs text-slate-600 dark:text-slate-400">
                               {cand.description}
                             </td>
-                            <td className="px-6 py-3.5 text-right font-mono text-slate-100 tabular-nums">
+                            <td className="px-6 py-3.5 text-right font-mono text-slate-950 dark:text-slate-100 tabular-nums">
                               {cand.voteCount}
                             </td>
-                            <td className="px-6 py-3.5 text-right font-mono text-xs text-slate-300 tabular-nums">
+                            <td className="px-6 py-3.5 text-right font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
                               {pct}%
                             </td>
                           </tr>
@@ -410,12 +435,12 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
               </div>
 
               {/* Public On-Chain Ballot Verification Lookup */}
-              <div className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-6 space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold text-slate-100">
+                  <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-100">
                     Public Voter Verification Lookup
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     Because VoteChain ballots are publicly verifiable (non-anonymous), anyone can verify whether an address voted and which candidate ID was recorded on-chain.
                   </p>
                 </div>
@@ -425,13 +450,13 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                   className="flex flex-col gap-3 sm:flex-row"
                 >
                   <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                    <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                     <input
                       type="text"
                       value={lookupAddress}
                       onChange={(e) => setLookupAddress(e.target.value)}
                       placeholder="Enter student wallet address (0x...)"
-                      className="w-full rounded-lg border border-slate-800 bg-[#060A15] py-2.5 pr-4 pl-10 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pr-4 pl-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
                     />
                   </div>
                   <button
@@ -444,18 +469,20 @@ export function ResultsPage({ data }: { data: VoteChainOverviewState }) {
                 </form>
 
                 {lookupError && (
-                  <p className="text-xs text-rose-400">{lookupError}</p>
+                  <p className="text-xs text-rose-600 dark:text-rose-400">
+                    {lookupError}
+                  </p>
                 )}
 
                 {lookupResult && (
-                  <div className="rounded-lg border border-slate-800 bg-[#070B17] px-4 py-3 text-xs text-slate-300 font-mono tabular-nums">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 font-mono tabular-nums dark:border-slate-800 dark:bg-[#070B17] dark:text-slate-300">
                     {shortenAddress(lookupResult.address, 6)}:{" "}
                     {lookupResult.hasVoted ? (
-                      <span className="text-emerald-400">
+                      <span className="text-emerald-700 dark:text-emerald-400">
                         Voted for Candidate #{lookupResult.candidateId}
                       </span>
                     ) : (
-                      <span className="text-slate-400">
+                      <span className="text-slate-500 dark:text-slate-400">
                         Has not voted in Election #{selectedElection.id}
                       </span>
                     )}

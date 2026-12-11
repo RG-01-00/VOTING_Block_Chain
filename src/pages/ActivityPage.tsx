@@ -7,7 +7,9 @@ import { useToast } from "../context/ToastContext";
 import { fetchRegistryEvents } from "../services/registry";
 import { fetchVotingEvents } from "../services/voting";
 import type { OnChainActivityItem } from "../types/votechain";
+import { BackButton } from "../components/common/BackButton";
 import {
+  CandidateApplicationStatusText,
   CardSkeletonGrid,
   ElectionServiceStatus,
   EmptyState,
@@ -45,6 +47,7 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
 
+  // Strictly scoped to the connected wallet's own registration, candidate applications, and vote transactions
   useEffect(() => {
     let cancelled = false;
     const loadWalletEvents = async () => {
@@ -56,10 +59,14 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
       setEventsError(null);
       try {
         const [regEvents, voteEvents] = await Promise.all([
-          fetchRegistryEvents(readProvider, walletAddress),
+          fetchRegistryEvents(readProvider, walletAddress, {
+            skipVerification: true,
+          }),
           fetchVotingEvents(readProvider, {
             voterFilter: walletAddress,
-            includeAdminEvents: data.isAdmin,
+            applicantFilter: walletAddress,
+            includeAdminEvents: false,
+            skipVerification: true,
           }),
         ]);
         if (cancelled) return;
@@ -77,18 +84,19 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
     return () => {
       cancelled = true;
     };
-  }, [
-    isConfigured,
-    readProvider,
-    walletAddress,
-    data.isAdmin,
-    refreshCounter,
-  ]);
+  }, [isConfigured, readProvider, walletAddress, refreshCounter]);
 
   const participatedElections = useMemo(
-    () =>
-      data.elections.filter((e) => data.walletVotes[e.id]?.hasVoted),
+    () => data.elections.filter((e) => data.walletVotes[e.id]?.hasVoted),
     [data.elections, data.walletVotes]
+  );
+
+  const walletApplications = useMemo(
+    () =>
+      Object.values(data.walletCandidateApps).sort(
+        (a, b) => b.updatedAt - a.updatedAt
+      ),
+    [data.walletCandidateApps]
   );
 
   const copyTxHash = async (hash: string) => {
@@ -110,15 +118,19 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-      <div className="space-y-2 border-b border-slate-800/80 pb-6">
-        <p className="text-xs font-medium text-blue-400">
-          Verifiable Receipts
+      <div className="flex items-center justify-between gap-4">
+        <BackButton fallbackTo="/" label="Back" />
+      </div>
+
+      <div className="space-y-2 border-b border-slate-200 pb-6 dark:border-slate-800/80">
+        <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
+          Personal Verifiable Receipts
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+        <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
           My On-Chain Activity
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-          Wallet-specific registration events, ballot receipts, and verifiable blockchain transactions queried directly from contract event logs.
+        <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          Your connected wallet&apos;s own registration history, candidate applications, ballot receipts, and transaction hashes.
         </p>
       </div>
 
@@ -143,7 +155,7 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
       ) : !walletAddress ? (
         <EmptyState
           title="Connect MetaMask to Inspect Your Activity"
-          description="Connect your student wallet to query your registration history, cast votes, and transaction hashes from the blockchain."
+          description="Connect your wallet to inspect your personal registration status, candidate applications, cast votes, and transaction hashes."
           action={
             <button
               type="button"
@@ -165,34 +177,103 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
         />
       ) : (
         <div className="space-y-8">
-          {/* Wallet Summary */}
-          <div className="grid gap-4 rounded-xl border border-slate-800/80 bg-[#0B1120] p-6 sm:grid-cols-3">
+          {/* Wallet & Role Summary */}
+          <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-4 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
             <div className="space-y-1">
-              <p className="text-xs text-slate-400">Connected Address</p>
-              <p className="font-mono text-sm text-slate-100 tabular-nums">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Connected Wallet
+              </p>
+              <p className="font-mono text-sm text-slate-900 dark:text-slate-100 tabular-nums">
                 {shortenAddress(walletAddress, 6)}
               </p>
             </div>
             <div className="space-y-1">
-              <p className="text-xs text-slate-400">Registration Status</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Account Role
+              </p>
+              <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">
+                {data.userRole}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Student Registration
+              </p>
               {data.currentStudent ? (
                 <RegistrationStatusText status={data.currentStudent.status} />
               ) : (
-                <span className="text-xs text-slate-400">Not Registered</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Not Registered
+                </span>
               )}
             </div>
             <div className="space-y-1">
-              <p className="text-xs text-slate-400">Elections Participated</p>
-              <p className="font-mono text-xl font-semibold text-white tabular-nums">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Votes Cast
+              </p>
+              <p className="font-mono text-xl font-semibold text-slate-950 dark:text-white tabular-nums">
                 {participatedElections.length}
               </p>
             </div>
           </div>
 
+          {/* Wallet Candidate Applications */}
+          <div className="space-y-3">
+            <h2 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+              My Candidate Applications ({walletApplications.length})
+            </h2>
+            {walletApplications.length === 0 ? (
+              <EmptyState
+                title="No candidate applications submitted"
+                description="Approved students who apply to stand as candidates in upcoming elections will see their application status here."
+                action={
+                  data.isCurrentRegistered ? (
+                    <Link
+                      to="/apply"
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      Open Candidate Applications
+                    </Link>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {walletApplications.map((app) => {
+                  const election = data.elections.find(
+                    (e) => e.id === app.electionId
+                  );
+                  return (
+                    <div
+                      key={`${app.electionId}-${app.applicant}`}
+                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                          Election #{app.electionId}
+                        </span>
+                        <CandidateApplicationStatusText status={app.status} />
+                      </div>
+                      <p className="text-base font-semibold text-slate-950 dark:text-slate-100">
+                        {election ? election.title : `Election #${app.electionId}`}
+                      </p>
+                      <p className="text-xs text-slate-700 dark:text-slate-300">
+                        Ballot Name: <strong>{app.name}</strong>
+                      </p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        {app.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Participated Elections */}
           <div className="space-y-3">
-            <h2 className="text-base font-semibold text-slate-100">
-              Recorded Ballots
+            <h2 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+              My Recorded Ballots ({participatedElections.length})
             </h2>
             {participatedElections.length === 0 ? (
               <EmptyState
@@ -217,21 +298,21 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                   return (
                     <div
                       key={election.id}
-                      className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-5 space-y-2"
+                      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-2 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
                     >
-                      <div className="flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                         <span>Election #{election.id}</span>
                         <Link
                           to={`/results?election=${election.id}`}
-                          className="text-blue-400 hover:text-blue-300 font-sans"
+                          className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-sans"
                         >
                           View Results
                         </Link>
                       </div>
-                      <p className="text-base font-semibold text-slate-100">
+                      <p className="text-base font-semibold text-slate-950 dark:text-slate-100">
                         {election.title}
                       </p>
-                      <p className="text-xs text-emerald-400">
+                      <p className="text-xs text-emerald-700 dark:text-emerald-400">
                         Voted for:{" "}
                         {candidate
                           ? `${candidate.name} (Candidate #${candId})`
@@ -244,10 +325,10 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
             )}
           </div>
 
-          {/* Event Log Table */}
+          {/* Personal Transaction Receipts Table */}
           <div className="space-y-3">
-            <h2 className="text-base font-semibold text-slate-100">
-              Blockchain Event Receipts ({events.length})
+            <h2 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+              My Transaction Receipts ({events.length})
             </h2>
             {eventsError ? (
               <ErrorBanner message={eventsError} />
@@ -255,16 +336,16 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
               <CardSkeletonGrid count={1} />
             ) : events.length === 0 ? (
               <EmptyState
-                title="No contract events found for this wallet"
-                description="Events emitted by StudentRegistry and Voting for this address will appear here automatically."
+                title="No personal transactions found for this wallet"
+                description="Your registration requests, candidate applications, and cast votes will appear here with verifiable transaction hashes."
               />
             ) : (
-              <div className="overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B1120]">
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-800/80 text-xs text-slate-400">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600 dark:border-slate-800/80 dark:bg-transparent dark:text-slate-400">
                       <tr>
-                        <th className="px-5 py-3.5 font-medium">Event</th>
+                        <th className="px-5 py-3.5 font-medium">Action</th>
                         <th className="px-5 py-3.5 font-medium">Details</th>
                         <th className="px-5 py-3.5 font-medium">Block</th>
                         <th className="px-5 py-3.5 font-medium">Timestamp</th>
@@ -273,7 +354,7 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
                       {events.map((ev) => {
                         const explorerUrl = getExplorerTxUrl(
                           chainId,
@@ -282,28 +363,28 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                         return (
                           <tr
                             key={ev.id}
-                            className="hover:bg-slate-900/40 transition-colors"
+                            className="hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors"
                           >
-                            <td className="px-5 py-3.5 font-mono text-xs font-medium text-blue-400">
+                            <td className="px-5 py-3.5 font-mono text-xs font-medium text-blue-600 dark:text-blue-400">
                               {ev.eventName}
                             </td>
-                            <td className="px-5 py-3.5 text-xs text-slate-200">
+                            <td className="px-5 py-3.5 text-xs text-slate-800 dark:text-slate-200">
                               {ev.summary}
                             </td>
-                            <td className="px-5 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                            <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                               #{ev.blockNumber}
                             </td>
-                            <td className="px-5 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                            <td className="px-5 py-3.5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                               {formatTimestamp(ev.timestamp)}
                             </td>
                             <td className="px-5 py-3.5 text-right">
-                              <div className="inline-flex items-center gap-2 font-mono text-xs text-slate-300 tabular-nums">
+                              <div className="inline-flex items-center gap-2 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
                                 <span>{shortenHash(ev.txHash, 5)}</span>
                                 <button
                                   type="button"
                                   onClick={() => void copyTxHash(ev.txHash)}
                                   aria-label="Copy transaction hash"
-                                  className="text-slate-400 hover:text-white"
+                                  className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                                 >
                                   <Copy className="h-3.5 w-3.5" />
                                 </button>
@@ -313,7 +394,7 @@ export function ActivityPage({ data }: { data: VoteChainOverviewState }) {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     aria-label="View on block explorer"
-                                    className="text-blue-400 hover:text-blue-300"
+                                    className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
                                   >
                                     <ExternalLink className="h-3.5 w-3.5" />
                                   </a>

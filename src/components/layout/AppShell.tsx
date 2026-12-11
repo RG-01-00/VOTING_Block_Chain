@@ -1,18 +1,21 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { TopNavBar } from "./TopNavBar";
 import { NavigationOverlay } from "./NavigationOverlay";
 import { Footer } from "./Footer";
 import { ElectionServiceStatus } from "../common/FeedbackPrimitives";
 import { ToastStack } from "../common/ToastStack";
 import { useBlockchain } from "../../context/BlockchainContext";
+import type { UserRole } from "../../types/votechain";
 
 interface AppShellProps {
   isAdmin: boolean;
+  userRole: UserRole;
   children: ReactNode;
 }
 
-export function AppShell({ isAdmin, children }: AppShellProps) {
+export function AppShell({ isAdmin, userRole, children }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const {
     config,
     chainId,
@@ -25,16 +28,20 @@ export function AppShell({ isAdmin, children }: AppShellProps) {
   } = useBlockchain();
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#050814] text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#050814] dark:text-slate-100">
       <TopNavBar
         menuOpen={menuOpen}
         onToggleMenu={() => setMenuOpen((prev) => !prev)}
+        menuButtonRef={menuButtonRef}
+        userRole={userRole}
       />
 
       <NavigationOverlay
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
+        menuButtonRef={menuButtonRef}
         isAdmin={isAdmin}
+        userRole={userRole}
         walletAddress={walletAddress}
         expectedNetworkLabel={expectedNetworkLabel}
         connectionStatus={connectionStatus}

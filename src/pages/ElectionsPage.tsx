@@ -4,6 +4,7 @@ import { EffectiveElectionState } from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
 import { ElectionCard } from "../components/elections/ElectionCard";
+import { BackButton } from "../components/common/BackButton";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -78,19 +79,23 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-      <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-8 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex items-center justify-between gap-4">
+        <BackButton fallbackTo="/" label="Back" />
+      </div>
+
+      <div className="flex flex-col gap-4 border-b border-slate-200 pb-8 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800/80">
         <div className="space-y-2">
-          <p className="text-xs font-medium text-blue-400">
+          <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
             Election Directory
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-100">
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
             Explore Elections
           </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
+          <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             Search active, upcoming, and completed student elections directly from the deployed Voting contract. No wallet connection is required to inspect ballots or candidate platforms.
           </p>
         </div>
-        <div className="font-mono text-xs text-slate-400 tabular-nums">
+        <div className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
           {data.elections.length} total on-chain
         </div>
       </div>
@@ -118,21 +123,21 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
           {/* Search & Segmented Status Filters */}
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative w-full lg:max-w-md">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search elections, candidates, or ID..."
                 aria-label="Search elections"
-                className="w-full rounded-lg border border-slate-800 bg-[#0B1120] py-2.5 pr-4 pl-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
 
             <div
               role="group"
               aria-label="Filter elections by status"
-              className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800/80 bg-[#090E1B] p-1"
+              className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800/80 dark:bg-[#090E1B]"
             >
               {FILTERS.map((f) => (
                 <button
@@ -141,8 +146,8 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
                   onClick={() => setStatusFilter(f.key)}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     statusFilter === f.key
-                      ? "bg-[#2563EB] text-white"
-                      : "text-slate-400 hover:text-slate-100"
+                      ? "bg-[#2563EB] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100"
                   }`}
                 >
                   {f.label}
@@ -169,7 +174,7 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
                       setSearchQuery("");
                       setStatusFilter("all");
                     }}
-                    className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     Reset Filters
                   </button>

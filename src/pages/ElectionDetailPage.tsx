@@ -1,8 +1,12 @@
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BarChart3, Calendar, Vote } from "lucide-react";
-import { EffectiveElectionState } from "../types/votechain";
+import { ArrowRight, Award, BarChart3, Calendar, Vote } from "lucide-react";
+import {
+  EffectiveElectionState,
+  ElectionStatus,
+} from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
+import { BackButton } from "../components/common/BackButton";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -35,13 +39,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-      <Link
-        to="/elections"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Explore Elections
-      </Link>
+      <BackButton fallbackTo="/elections" label="Back to Explore Elections" />
 
       {!isConfigured ||
       connectionStatus === "invalid_setup" ||
@@ -79,10 +77,10 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
       ) : (
         <>
           {/* Election Header */}
-          <div className="rounded-2xl border border-slate-800/80 bg-[#0B1120] p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-6 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="font-mono text-slate-400 tabular-nums">
+                <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums">
                   Election #{election.id}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -93,46 +91,46 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                 </span>
               </div>
               {election.state.activePastEndTime && (
-                <span className="text-xs font-medium text-amber-400">
+                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
                   Scheduled end time elapsed — awaiting admin finalization
                 </span>
               )}
             </div>
 
             <div className="space-y-3">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-100 sm:text-3xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl dark:text-slate-100">
                 {election.title}
               </h1>
-              <p className="max-w-3xl text-sm leading-relaxed text-slate-300">
+              <p className="max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 {election.description}
               </p>
             </div>
 
-            <div className="grid gap-4 border-t border-slate-800/80 pt-5 text-xs sm:grid-cols-3">
+            <div className="grid gap-4 border-t border-slate-200 pt-5 text-xs sm:grid-cols-3 dark:border-slate-800/80">
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                   <Calendar className="h-3.5 w-3.5" />
                   Voting Window Start
                 </span>
-                <p className="font-mono text-slate-200 tabular-nums">
+                <p className="font-mono text-slate-800 dark:text-slate-200 tabular-nums">
                   {formatTimestamp(election.startTime)}
                 </p>
               </div>
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                   <Calendar className="h-3.5 w-3.5" />
                   Voting Window End
                 </span>
-                <p className="font-mono text-slate-200 tabular-nums">
+                <p className="font-mono text-slate-800 dark:text-slate-200 tabular-nums">
                   {formatTimestamp(election.endTime)}
                 </p>
               </div>
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                   <Vote className="h-3.5 w-3.5" />
                   Total Cast Votes
                 </span>
-                <p className="font-mono text-lg font-semibold text-white tabular-nums">
+                <p className="font-mono text-lg font-semibold text-slate-950 dark:text-white tabular-nums">
                   {election.totalVotes}
                 </p>
               </div>
@@ -149,31 +147,46 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 )}
+              {election.status === ElectionStatus.Created &&
+                data.isCurrentRegistered && (
+                  <Link
+                    to={`/apply?election=${election.id}`}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    Apply as Candidate
+                  </Link>
+                )}
               <Link
                 to={`/results?election=${election.id}`}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:text-slate-950 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:border-slate-600 dark:hover:text-white"
               >
                 <BarChart3 className="h-3.5 w-3.5" />
                 View Live Analytics
               </Link>
               {walletVote?.hasVoted && (
-                <span className="text-xs font-medium text-emerald-400">
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
                   Your wallet voted for Candidate #{walletVote.candidateId}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Candidates List */}
+          {/* Official Candidates List */}
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-slate-100">
-              Registered Candidates ({election.candidates.length})
-            </h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                Official Approved Candidates ({election.candidates.length})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Only administrator-approved candidates appear on the official ballot.
+              </p>
+            </div>
 
             {election.candidates.length === 0 ? (
               <EmptyState
-                title="No candidates added yet"
-                description="The election administrator has not registered any candidates for this ballot."
+                title="No approved candidates yet"
+                description="Approved candidate applications and administrator-added candidates for this election will appear here once finalized."
               />
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
@@ -188,36 +201,38 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                   return (
                     <div
                       key={candidate.id}
-                      className={`rounded-xl border p-6 space-y-4 ${
+                      className={`rounded-xl border p-6 space-y-4 shadow-xs dark:shadow-none ${
                         isUserPick
-                          ? "border-emerald-500/40 bg-emerald-950/15"
-                          : "border-slate-800/80 bg-[#0B1120]"
+                          ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-950/15"
+                          : "border-slate-200 bg-white dark:border-slate-800/80 dark:bg-[#0B1120]"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div className="space-y-1">
-                          <span className="font-mono text-xs text-blue-400 tabular-nums">
+                          <span className="font-mono text-xs text-blue-600 dark:text-blue-400 tabular-nums">
                             Candidate #{candidate.id}
                           </span>
-                          <h3 className="text-lg font-semibold text-slate-100">
+                          <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
                             {candidate.name}
                           </h3>
                         </div>
                         <div className="text-right font-mono tabular-nums">
-                          <p className="text-base font-semibold text-white">
+                          <p className="text-base font-semibold text-slate-950 dark:text-white">
                             {candidate.voteCount}
                           </p>
-                          <p className="text-xs text-slate-400">{pct}%</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {pct}%
+                          </p>
                         </div>
                       </div>
 
-                      <p className="text-sm leading-relaxed text-slate-400">
+                      <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                         {candidate.description}
                       </p>
 
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800/80">
                         <div
-                          className="h-full rounded-full bg-blue-500 transition-all"
+                          className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>

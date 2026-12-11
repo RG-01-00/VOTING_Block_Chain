@@ -29,6 +29,31 @@ export interface StudentRecord {
   updatedAt: number;
 }
 
+export enum CandidateApplicationStatus {
+  None = 0,
+  Pending = 1,
+  Approved = 2,
+  Rejected = 3,
+}
+
+export type UserRole =
+  | "Administrator"
+  | "Approved Student"
+  | "Pending Student"
+  | "Rejected Student"
+  | "Revoked Student"
+  | "Unregistered User";
+
+export interface CandidateApplicationRecord {
+  electionId: number;
+  applicant: string;
+  name: string;
+  description: string;
+  status: CandidateApplicationStatus;
+  appliedAt: number;
+  updatedAt: number;
+}
+
 export interface CandidateRecord {
   id: number;
   name: string;

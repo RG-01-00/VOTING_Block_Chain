@@ -23,12 +23,12 @@ export function ToastStack() {
 
           const accent =
             toast.variant === "success"
-              ? "text-emerald-400"
+              ? "text-emerald-600 dark:text-emerald-400"
               : toast.variant === "error"
-              ? "text-rose-400"
+              ? "text-rose-600 dark:text-rose-400"
               : toast.variant === "warning"
-              ? "text-amber-400"
-              : "text-blue-400";
+              ? "text-amber-600 dark:text-amber-400"
+              : "text-blue-600 dark:text-blue-400";
 
           return (
             <motion.div
@@ -37,16 +37,16 @@ export function ToastStack() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.98 }}
               transition={{ duration: 0.18 }}
-              className="pointer-events-auto rounded-xl border border-slate-800 bg-[#0E1526] p-4 shadow-2xl shadow-black/50"
+              className="pointer-events-auto rounded-xl border border-slate-200 bg-white p-4 shadow-lg shadow-slate-900/10 dark:border-slate-800 dark:bg-[#0E1526] dark:shadow-2xl dark:shadow-black/50"
             >
               <div className="flex items-start gap-3">
                 <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${accent}`} />
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-sm font-semibold text-slate-100">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {toast.title}
                   </p>
                   {toast.description && (
-                    <p className="text-xs leading-relaxed text-slate-400 break-words">
+                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400 break-words">
                       {toast.description}
                     </p>
                   )}
@@ -55,7 +55,7 @@ export function ToastStack() {
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Dismiss notification"
-                  className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+                  className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
 import { BlockchainProvider } from "./context/BlockchainContext";
 import { useVoteChainData } from "./hooks/useVoteChainData";
@@ -9,6 +10,7 @@ import { ElectionDetailPage } from "./pages/ElectionDetailPage";
 import { VotingBoothPage } from "./pages/VotingBoothPage";
 import { ResultsPage } from "./pages/ResultsPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
+import { CandidateApplicationPage } from "./pages/CandidateApplicationPage";
 import { AdminPage } from "./pages/AdminPage";
 import { ActivityPage } from "./pages/ActivityPage";
 
@@ -16,7 +18,7 @@ function VoteChainRoutes() {
   const data = useVoteChainData();
 
   return (
-    <AppShell isAdmin={data.isAdmin}>
+    <AppShell isAdmin={data.isAdmin} userRole={data.userRole}>
       <Routes>
         <Route path="/" element={<OverviewPage data={data} />} />
         <Route path="/elections" element={<ElectionsPage data={data} />} />
@@ -27,6 +29,10 @@ function VoteChainRoutes() {
         <Route path="/vote" element={<VotingBoothPage data={data} />} />
         <Route path="/results" element={<ResultsPage data={data} />} />
         <Route path="/register" element={<RegistrationPage data={data} />} />
+        <Route
+          path="/apply"
+          element={<CandidateApplicationPage data={data} />}
+        />
         <Route path="/admin" element={<AdminPage data={data} />} />
         <Route path="/activity" element={<ActivityPage data={data} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -37,12 +43,14 @@ function VoteChainRoutes() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <BlockchainProvider>
-        <BrowserRouter>
-          <VoteChainRoutes />
-        </BrowserRouter>
-      </BlockchainProvider>
-    </ToastProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <BlockchainProvider>
+          <BrowserRouter>
+            <VoteChainRoutes />
+          </BrowserRouter>
+        </BlockchainProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }

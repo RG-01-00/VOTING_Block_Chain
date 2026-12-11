@@ -396,4 +396,159 @@ contract("Voting", (accounts) => {
       assert.strictEqual(Number(results2.candidateResults[1].voteCount), 2);
     });
   });
+
+  describe("Candidate Applications and Approvals", () => {
+    let electionId;
+
+    beforeEach(async () => {
+      const now = await getLatestTimestamp();
+      await voting.createElection(
+        "Senate Election",
+        "Student senate seats",
+        now,
+        now + 3600,
+        { from: admin }
+      );
+      electionId = 1;
+    });
+
+    it("blocks unregistered, pending, and rejected students from applying as candidates", async () => {
+      await expectRevert(
+        voting.applyAsCandidate(electionId, "Outsider", "Platform", {
+          from: outsider,
+        }),
+        "Only approved students can apply as candidates"
+      );
+      await expectRevert(
+        voting.applyAsCandidate(electionId, "Charlie", "Platform", {
+          from: pendingStudent,
+        }),
+        "Only approved students can apply as candidates"
+      );
+      await expectRevert(
+        voting.applyAsCandidate(electionId, "Dana", "Platform", {
+          from: rejectedStudent,
+        }),
+        "Only approved students can apply as candidates"
+      );
+    });
+
+    it("keeps pending and rejected applications out of official candidates until admin approves", async () => {
+      const submitTx = await voting.applyAsCandidate(
+        electionId,
+        "Alice Candidate",
+        "Open campus transit",
+        { from: student1 }
+      );
+      assert(
+        submitTx.logs.find((l) => l.event === "CandidateApplicationSubmitted"),
+        "CandidateApplicationSubmitted event should be emitted"
+      );
+
+      // Pending application must NOT appear in official election candidates
+      let officialCandidates = await voting.getElectionCandidates(electionId);
+      assert.strictEqual(officialCandidates.length, 0);
+
+      let apps = await voting.getElectionCandidateApplications(electionId);
+      assert.strictEqual(apps.length, 1);
+      assert.strictEqual(Number(apps[0].status), 1); // Pending
+
+      // Non-admin student cannot approve or reject candidate applications
+      await expectRevert(
+        voting.approveCandidateApplication(electionId, student1, {
+          from: student2,
+        }),
+        "Only administrator can perform this action"
+      );
+      await expectRevert(
+        voting.rejectCandidateApplication(electionId, student1, {
+          from: student2,
+        }),
+        "Only administrator can perform this action"
+      );
+
+      // Admin rejects first application, applicant resubmits, admin approves
+      const rejTx = await voting.rejectCandidateApplication(
+        electionId,
+        student1,
+        { from: admin }
+      );
+      assert(
+        rejTx.logs.find((l) => l.event === "CandidateApplicationRejected"),
+        "CandidateApplicationRejected event should be emitted"
+      );
+      officialCandidates = await voting.getElectionCandidates(electionId);
+      assert.strictEqual(officialCandidates.length, 0);
+
+      await voting.applyAsCandidate(
+        electionId,
+        "Alice Revised",
+        "Updated library and transit manifesto",
+        { from: student1 }
+      );
+
+      const appTx = await voting.approveCandidateApplication(
+        electionId,
+        student1,
+        { from: admin }
+      );
+      assert(
+        appTx.logs.find((l) => l.event === "CandidateApplicationApproved"),
+        "CandidateApplicationApproved event should be emitted"
+      );
+      assert(
+        appTx.logs.find((l) => l.event === "CandidateAdded"),
+        "CandidateAdded event should be emitted on approval"
+      );
+
+      officialCandidates = await voting.getElectionCandidates(electionId);
+      assert.strictEqual(officialCandidates.length, 1);
+      assert.strictEqual(officialCandidates[0].name, "Alice Revised");
+
+      // Approved candidate cannot submit duplicate application
+      await expectRevert(
+        voting.applyAsCandidate(electionId, "Duplicate", "Platform", {
+          from: student1,
+        }),
+        "Candidate application is already approved"
+      );
+    });
+
+    it("supports both approved applications and direct admin additions, blocks post-start applications, and lets non-candidate approved students vote", async () => {
+      await voting.applyAsCandidate(
+        electionId,
+        "Alice App",
+        "Applied candidate",
+        { from: student1 }
+      );
+      await voting.approveCandidateApplication(electionId, student1, {
+        from: admin,
+      });
+
+      await voting.addCandidate(
+        electionId,
+        "Direct Admin Pick",
+        "Added directly by admin",
+        { from: admin }
+      );
+
+      await voting.startElection(electionId, { from: admin });
+
+      // Cannot apply once election is Active
+      await expectRevert(
+        voting.applyAsCandidate(electionId, "Bob Late", "Too late", {
+          from: student2,
+        }),
+        "Candidate applications are only accepted before the election starts"
+      );
+
+      // student2 is an approved student who is NOT a candidate, and can still vote once
+      await voting.vote(electionId, 1, { from: student2 });
+      assert.strictEqual(await voting.hasVoted(electionId, student2), true);
+      await expectRevert(
+        voting.vote(electionId, 2, { from: student2 }),
+        "Student has already voted in this election"
+      );
+    });
+  });
 });

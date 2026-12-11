@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -16,9 +17,14 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    font-family: var(--font-sans);
+  }
+
+  html.dark {
     background-color: #050814;
     color: #F1F5F9;
-    font-family: var(--font-sans);
   }
 
   body {
@@ -33,8 +39,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid #60A5FA;
+    outline: 2px solid #2563EB;
     outline-offset: 2px;
+  }
+
+  html.dark :focus-visible {
+    outline-color: #60A5FA;
   }
 }
 

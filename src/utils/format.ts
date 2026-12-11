@@ -1,5 +1,6 @@
 import { DEPLOYMENT_CONFIG } from "../services/config";
 import {
+  CandidateApplicationStatus,
   EffectiveElectionState,
   ElectionStatus,
   RegistrationStatus,
@@ -62,6 +63,21 @@ export function getRegistrationStatusLabel(status: RegistrationStatus): string {
       return "Revoked";
     default:
       return "Not Registered";
+  }
+}
+
+export function getCandidateApplicationStatusLabel(
+  status: CandidateApplicationStatus
+): string {
+  switch (status) {
+    case CandidateApplicationStatus.Pending:
+      return "Pending Review";
+    case CandidateApplicationStatus.Approved:
+      return "Approved Candidate";
+    case CandidateApplicationStatus.Rejected:
+      return "Rejected";
+    default:
+      return "Not Applied";
   }
 }
 

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useBlockchain } from "../context/BlockchainContext";
 import {
+  fetchAllCandidateApplications,
   fetchAllElections,
   fetchVotingEvents,
+  fetchWalletCandidateApplications,
   fetchWalletVoteMap,
 } from "../services/voting";
 import {
@@ -10,10 +12,13 @@ import {
   fetchRegistryEvents,
   fetchRegistryOverview,
 } from "../services/registry";
-import type {
-  ElectionRecord,
-  OnChainActivityItem,
-  StudentRecord,
+import {
+  RegistrationStatus,
+  type CandidateApplicationRecord,
+  type ElectionRecord,
+  type OnChainActivityItem,
+  type StudentRecord,
+  type UserRole,
 } from "../types/votechain";
 import { parseBlockchainError } from "../utils/format";
 
@@ -23,13 +28,14 @@ export interface VoteChainOverviewState {
   registryAdmin: string | null;
   votingAdmin: string | null;
   isAdmin: boolean;
+  userRole: UserRole;
   approvedCount: number;
   applicantCount: number;
   currentStudent: StudentRecord | null;
   isCurrentRegistered: boolean;
   elections: ElectionRecord[];
   walletVotes: Record<number, { hasVoted: boolean; candidateId: number }>;
-  recentEvents: OnChainActivityItem[];
+  walletCandidateApps: Record<number, CandidateApplicationRecord>;
   reload: () => void;
 }
 
@@ -57,7 +63,9 @@ export function useVoteChainData(): VoteChainOverviewState {
   const [walletVotes, setWalletVotes] = useState<
     Record<number, { hasVoted: boolean; candidateId: number }>
   >({});
-  const [recentEvents, setRecentEvents] = useState<OnChainActivityItem[]>([]);
+  const [walletCandidateApps, setWalletCandidateApps] = useState<
+    Record<number, CandidateApplicationRecord>
+  >({});
   const [localTick, setLocalTick] = useState(0);
 
   const reload = useCallback(() => {
@@ -74,7 +82,7 @@ export function useVoteChainData(): VoteChainOverviewState {
       setCurrentStudent(null);
       setIsCurrentRegistered(false);
       setWalletVotes({});
-      setRecentEvents([]);
+      setWalletCandidateApps({});
       setRegistryAdmin(null);
       setVotingAdmin(null);
       setApprovedCount(0);
@@ -106,9 +114,9 @@ export function useVoteChainData(): VoteChainOverviewState {
       setCurrentStudent(null);
       setIsCurrentRegistered(false);
       setWalletVotes({});
+      setWalletCandidateApps({});
 
       try {
-        // Core contract reads run first; event log errors must not wipe out live election data.
         const [regOverview, votingData] = await Promise.all([
           fetchRegistryOverview(readProvider, walletAddress, {
             skipVerification: true,
@@ -116,43 +124,30 @@ export function useVoteChainData(): VoteChainOverviewState {
           fetchAllElections(readProvider, { skipVerification: true }),
         ]);
 
-        const [voteMapResult, regEventsResult, voteEventsResult] =
-          await Promise.allSettled([
-            walletAddress && votingData.elections.length > 0
-              ? fetchWalletVoteMap(
-                  readProvider,
-                  votingData.elections.map((e) => e.id),
-                  walletAddress
-                )
-              : Promise.resolve(
-                  {} as Record<
-                    number,
-                    { hasVoted: boolean; candidateId: number }
-                  >
-                ),
-            fetchRegistryEvents(readProvider, undefined, {
-              skipVerification: true,
-            }),
-            fetchVotingEvents(readProvider, {
-              includeAdminEvents: true,
-              skipVerification: true,
-            }),
-          ]);
+        const electionIds = votingData.elections.map((e) => e.id);
+        const [voteMapResult, candidateAppsResult] = await Promise.allSettled([
+          walletAddress && electionIds.length > 0
+            ? fetchWalletVoteMap(readProvider, electionIds, walletAddress)
+            : Promise.resolve(
+                {} as Record<number, { hasVoted: boolean; candidateId: number }>
+              ),
+          walletAddress && electionIds.length > 0
+            ? fetchWalletCandidateApplications(
+                readProvider,
+                electionIds,
+                walletAddress
+              )
+            : Promise.resolve({} as Record<number, CandidateApplicationRecord>),
+        ]);
 
         if (cancelled) return;
 
         const voteMap =
           voteMapResult.status === "fulfilled" ? voteMapResult.value : {};
-        const regEvents =
-          regEventsResult.status === "fulfilled" ? regEventsResult.value : [];
-        const voteEvents =
-          voteEventsResult.status === "fulfilled"
-            ? voteEventsResult.value
-            : [];
-
-        const mergedEvents = [...regEvents, ...voteEvents].sort(
-          (a, b) => b.blockNumber - a.blockNumber || b.timestamp - a.timestamp
-        );
+        const appsMap =
+          candidateAppsResult.status === "fulfilled"
+            ? candidateAppsResult.value
+            : {};
 
         setRegistryAdmin(regOverview.admin);
         setVotingAdmin(votingData.admin);
@@ -162,7 +157,7 @@ export function useVoteChainData(): VoteChainOverviewState {
         setIsCurrentRegistered(regOverview.isCurrentRegistered);
         setElections(votingData.elections);
         setWalletVotes(voteMap);
-        setRecentEvents(mergedEvents);
+        setWalletCandidateApps(appsMap);
       } catch (err) {
         if (cancelled) return;
         clearData(parseBlockchainError(err));
@@ -193,19 +188,42 @@ export function useVoteChainData(): VoteChainOverviewState {
           walletAddress.toLowerCase() === votingAdmin.toLowerCase()))
   );
 
+  let userRole: UserRole = "Unregistered User";
+  if (isAdmin) {
+    userRole = "Administrator";
+  } else if (walletAddress && currentStudent) {
+    switch (currentStudent.status) {
+      case RegistrationStatus.Approved:
+        userRole = "Approved Student";
+        break;
+      case RegistrationStatus.Pending:
+        userRole = "Pending Student";
+        break;
+      case RegistrationStatus.Rejected:
+        userRole = "Rejected Student";
+        break;
+      case RegistrationStatus.Revoked:
+        userRole = "Revoked Student";
+        break;
+      default:
+        userRole = "Unregistered User";
+    }
+  }
+
   return {
     loading,
     error,
     registryAdmin,
     votingAdmin,
     isAdmin,
+    userRole,
     approvedCount,
     applicantCount,
     currentStudent,
     isCurrentRegistered,
     elections,
     walletVotes,
-    recentEvents,
+    walletCandidateApps,
     reload,
   };
 }
@@ -251,4 +269,116 @@ export function useAdminRoster(enabled: boolean) {
   }, [enabled, isConfigured, connectionStatus, readProvider, refreshCounter]);
 
   return { students, loading, error };
+}
+
+export function useAdminCandidateApplications(
+  enabled: boolean,
+  electionIds: number[]
+) {
+  const { isConfigured, connectionStatus, readProvider, refreshCounter } =
+    useBlockchain();
+  const [applications, setApplications] = useState<CandidateApplicationRecord[]>(
+    []
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const electionKey = electionIds.join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      if (
+        !enabled ||
+        !isConfigured ||
+        !readProvider ||
+        connectionStatus === "offline" ||
+        connectionStatus === "invalid_setup" ||
+        connectionStatus === "connecting" ||
+        electionIds.length === 0
+      ) {
+        setApplications([]);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const list = await fetchAllCandidateApplications(
+          readProvider,
+          electionIds
+        );
+        if (!cancelled) setApplications(list);
+      } catch (err) {
+        if (!cancelled) setError(parseBlockchainError(err));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    enabled,
+    isConfigured,
+    connectionStatus,
+    readProvider,
+    refreshCounter,
+    electionKey,
+  ]);
+
+  return { applications, loading, error };
+}
+
+export function useAdminAuditEvents(enabled: boolean) {
+  const { isConfigured, connectionStatus, readProvider, refreshCounter } =
+    useBlockchain();
+  const [events, setEvents] = useState<OnChainActivityItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      if (
+        !enabled ||
+        !isConfigured ||
+        !readProvider ||
+        connectionStatus === "offline" ||
+        connectionStatus === "invalid_setup" ||
+        connectionStatus === "connecting"
+      ) {
+        setEvents([]);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const [regEvents, voteEvents] = await Promise.all([
+          fetchRegistryEvents(readProvider, null, { skipVerification: true }),
+          fetchVotingEvents(readProvider, {
+            voterFilter: null,
+            applicantFilter: null,
+            includeAdminEvents: true,
+            skipVerification: true,
+          }),
+        ]);
+        if (cancelled) return;
+        const merged = [...regEvents, ...voteEvents].sort(
+          (a, b) => b.blockNumber - a.blockNumber || b.timestamp - a.timestamp
+        );
+        setEvents(merged);
+      } catch (err) {
+        if (!cancelled) setError(parseBlockchainError(err));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, isConfigured, connectionStatus, readProvider, refreshCounter]);
+
+  return { events, loading, error };
 }

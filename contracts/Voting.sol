@@ -29,11 +29,28 @@ contract Voting {
         Ended
     }
 
+    enum CandidateApplicationStatus {
+        None,
+        Pending,
+        Approved,
+        Rejected
+    }
+
     struct Candidate {
         uint256 id;
         string name;
         string description;
         uint256 voteCount;
+    }
+
+    struct CandidateApplication {
+        uint256 electionId;
+        address applicant;
+        string name;
+        string description;
+        CandidateApplicationStatus status;
+        uint256 appliedAt;
+        uint256 updatedAt;
     }
 
     struct Election {
@@ -55,6 +72,8 @@ contract Voting {
     mapping(uint256 => mapping(uint256 => Candidate)) private candidates;
     mapping(uint256 => mapping(address => bool)) private hasVotedInElection;
     mapping(uint256 => mapping(address => uint256)) private votedCandidateInElection;
+    mapping(uint256 => mapping(address => CandidateApplication)) private candidateApplications;
+    mapping(uint256 => address[]) private electionCandidateApplicants;
 
     event ElectionCreated(
         uint256 indexed electionId,
@@ -66,6 +85,24 @@ contract Voting {
         uint256 indexed electionId,
         uint256 indexed candidateId,
         string name
+    );
+    event CandidateApplicationSubmitted(
+        uint256 indexed electionId,
+        address indexed applicant,
+        string name,
+        uint256 timestamp
+    );
+    event CandidateApplicationApproved(
+        uint256 indexed electionId,
+        address indexed applicant,
+        uint256 indexed candidateId,
+        string name,
+        uint256 timestamp
+    );
+    event CandidateApplicationRejected(
+        uint256 indexed electionId,
+        address indexed applicant,
+        uint256 timestamp
     );
     event ElectionStarted(uint256 indexed electionId, uint256 timestamp);
     event ElectionEnded(uint256 indexed electionId, uint256 timestamp);
@@ -140,7 +177,149 @@ contract Voting {
     }
 
     /**
-     * @notice Adds a candidate to an election before it starts.
+     * @notice Allows an approved student to apply to become a candidate before an election starts.
+     *         Rejected applicants may submit a revised application while the election is in Created status.
+     *         Pending applications do not enter the official candidate list unless approved by the admin.
+     */
+    function applyAsCandidate(
+        uint256 _electionId,
+        string calldata _name,
+        string calldata _description
+    ) external electionExists(_electionId) {
+        require(
+            studentRegistry.isRegistered(msg.sender),
+            "Only approved students can apply as candidates"
+        );
+
+        Election storage election = elections[_electionId];
+        require(
+            election.status == ElectionStatus.Created,
+            "Candidate applications are only accepted before the election starts"
+        );
+        require(bytes(_name).length > 0, "Candidate name cannot be empty");
+        require(
+            bytes(_description).length > 0,
+            "Candidate description cannot be empty"
+        );
+
+        CandidateApplicationStatus currentStatus = candidateApplications[_electionId][
+            msg.sender
+        ].status;
+        require(
+            currentStatus != CandidateApplicationStatus.Pending,
+            "Candidate application is already pending"
+        );
+        require(
+            currentStatus != CandidateApplicationStatus.Approved,
+            "Candidate application is already approved"
+        );
+
+        bool isNewApplicant = (currentStatus == CandidateApplicationStatus.None);
+
+        candidateApplications[_electionId][msg.sender] = CandidateApplication({
+            electionId: _electionId,
+            applicant: msg.sender,
+            name: _name,
+            description: _description,
+            status: CandidateApplicationStatus.Pending,
+            appliedAt: block.timestamp,
+            updatedAt: block.timestamp
+        });
+
+        if (isNewApplicant) {
+            electionCandidateApplicants[_electionId].push(msg.sender);
+        }
+
+        emit CandidateApplicationSubmitted(
+            _electionId,
+            msg.sender,
+            _name,
+            block.timestamp
+        );
+    }
+
+    /**
+     * @notice Approves a pending student candidate application and adds them to the official candidate list.
+     */
+    function approveCandidateApplication(
+        uint256 _electionId,
+        address _applicant
+    ) external onlyAdmin electionExists(_electionId) returns (uint256) {
+        require(_applicant != address(0), "Invalid applicant address");
+
+        Election storage election = elections[_electionId];
+        require(
+            election.status == ElectionStatus.Created,
+            "Candidates can only be approved before the election starts"
+        );
+
+        CandidateApplication storage app = candidateApplications[_electionId][
+            _applicant
+        ];
+        require(
+            app.status == CandidateApplicationStatus.Pending,
+            "No pending candidate application found"
+        );
+        require(
+            studentRegistry.isRegistered(_applicant),
+            "Applicant is no longer an approved student"
+        );
+
+        app.status = CandidateApplicationStatus.Approved;
+        app.updatedAt = block.timestamp;
+
+        election.candidateCount += 1;
+        uint256 newCandidateId = election.candidateCount;
+
+        candidates[_electionId][newCandidateId] = Candidate({
+            id: newCandidateId,
+            name: app.name,
+            description: app.description,
+            voteCount: 0
+        });
+
+        emit CandidateAdded(_electionId, newCandidateId, app.name);
+        emit CandidateApplicationApproved(
+            _electionId,
+            _applicant,
+            newCandidateId,
+            app.name,
+            block.timestamp
+        );
+        return newCandidateId;
+    }
+
+    /**
+     * @notice Rejects a pending student candidate application without adding them to the ballot.
+     */
+    function rejectCandidateApplication(
+        uint256 _electionId,
+        address _applicant
+    ) external onlyAdmin electionExists(_electionId) {
+        require(_applicant != address(0), "Invalid applicant address");
+
+        Election storage election = elections[_electionId];
+        require(
+            election.status == ElectionStatus.Created,
+            "Candidate applications can only be reviewed before the election starts"
+        );
+
+        CandidateApplication storage app = candidateApplications[_electionId][
+            _applicant
+        ];
+        require(
+            app.status == CandidateApplicationStatus.Pending,
+            "No pending candidate application found"
+        );
+
+        app.status = CandidateApplicationStatus.Rejected;
+        app.updatedAt = block.timestamp;
+
+        emit CandidateApplicationRejected(_electionId, _applicant, block.timestamp);
+    }
+
+    /**
+     * @notice Adds a candidate directly by the administrator before an election starts.
      */
     function addCandidate(
         uint256 _electionId,
@@ -312,6 +491,41 @@ contract Voting {
         Candidate[] memory list = new Candidate[](count);
         for (uint256 i = 1; i <= count; i++) {
             list[i - 1] = candidates[_electionId][i];
+        }
+        return list;
+    }
+
+    /**
+     * @notice Returns a student's candidate application record for a specific election.
+     */
+    function getCandidateApplication(
+        uint256 _electionId,
+        address _applicant
+    )
+        external
+        view
+        electionExists(_electionId)
+        returns (CandidateApplication memory)
+    {
+        return candidateApplications[_electionId][_applicant];
+    }
+
+    /**
+     * @notice Returns all candidate applications submitted for a specific election.
+     */
+    function getElectionCandidateApplications(
+        uint256 _electionId
+    )
+        external
+        view
+        electionExists(_electionId)
+        returns (CandidateApplication[] memory)
+    {
+        address[] storage applicants = electionCandidateApplicants[_electionId];
+        uint256 count = applicants.length;
+        CandidateApplication[] memory list = new CandidateApplication[](count);
+        for (uint256 i = 0; i < count; i++) {
+            list[i] = candidateApplications[_electionId][applicants[i]];
         }
         return list;
     }

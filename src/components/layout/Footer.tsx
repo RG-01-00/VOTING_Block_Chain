@@ -28,39 +28,61 @@ export function Footer() {
   };
 
   return (
-    <footer className="border-t border-slate-800/80 bg-[#040711] text-slate-400">
+    <footer className="border-t border-slate-200 bg-white text-slate-600 dark:border-slate-800/80 dark:bg-[#040711] dark:text-slate-400">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-4">
           <div className="space-y-3 md:col-span-1">
-            <div className="flex items-center gap-2.5 text-slate-100">
+            <div className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100">
               <VoteChainLogo className="h-6 w-6" />
               <span className="text-sm font-semibold">VoteChain</span>
             </div>
-            <p className="text-xs leading-relaxed text-slate-400">
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Decentralized student election governance powered by Ethereum smart contracts. All registrations and ballots are publicly verifiable on-chain.
             </p>
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-200">Navigation</p>
+            <p className="text-xs font-semibold text-slate-900 dark:text-slate-200">
+              Navigation
+            </p>
             <ul className="space-y-2 text-xs">
               <li>
-                <Link to="/elections" className="hover:text-slate-100">
+                <Link
+                  to="/elections"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
                   Explore Elections
                 </Link>
               </li>
               <li>
-                <Link to="/register" className="hover:text-slate-100">
+                <Link
+                  to="/register"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
                   Student Registration
                 </Link>
               </li>
               <li>
-                <Link to="/vote" className="hover:text-slate-100">
+                <Link
+                  to="/apply"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
+                  Candidate Application
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/vote"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
                   Voting Booth
                 </Link>
               </li>
               <li>
-                <Link to="/results" className="hover:text-slate-100">
+                <Link
+                  to="/results"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
                   Results & Analytics
                 </Link>
               </li>
@@ -68,23 +90,32 @@ export function Footer() {
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-200">
+            <p className="text-xs font-semibold text-slate-900 dark:text-slate-200">
               Documentation & Contact
             </p>
             <ul className="space-y-2 text-xs">
               <li>
-                <a href="/#how-it-works" className="hover:text-slate-100">
+                <a
+                  href="/#how-it-works"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
                   Election Workflow
                 </a>
               </li>
               <li>
-                <a href="/#transparency" className="hover:text-slate-100">
+                <a
+                  href="/#transparency"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
                   On-Chain Auditability
                 </a>
               </li>
               <li>
-                <Link to="/activity" className="hover:text-slate-100">
-                  Verify Wallet Receipts
+                <Link
+                  to="/activity"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
+                  My Activity Receipts
                 </Link>
               </li>
               <li className="text-slate-500">
@@ -94,13 +125,13 @@ export function Footer() {
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-200">
+            <p className="text-xs font-semibold text-slate-900 dark:text-slate-200">
               Verified Deployment
             </p>
             <div className="space-y-2 font-mono text-xs tabular-nums">
-              <p className="text-slate-400">
+              <p className="text-slate-600 dark:text-slate-400">
                 Network:{" "}
-                <span className="text-slate-200">
+                <span className="text-slate-900 dark:text-slate-200">
                   {config.expectedChainId > 0
                     ? `${expectedNetworkLabel} (${config.expectedChainId})`
                     : "Not configured"}
@@ -109,7 +140,7 @@ export function Footer() {
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate">
                   Registry:{" "}
-                  <span className="text-slate-200">
+                  <span className="text-slate-900 dark:text-slate-200">
                     {config.studentRegistryAddress
                       ? shortenAddress(config.studentRegistryAddress, 5)
                       : "Missing env var"}
@@ -125,7 +156,7 @@ export function Footer() {
                       )
                     }
                     aria-label="Copy StudentRegistry address"
-                    className="text-slate-500 hover:text-slate-200"
+                    className="text-slate-400 hover:text-slate-900 dark:text-slate-500 dark:hover:text-slate-200"
                   >
                     <Copy className="h-3.5 w-3.5" />
                   </button>
@@ -134,7 +165,7 @@ export function Footer() {
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate">
                   Voting:{" "}
-                  <span className="text-slate-200">
+                  <span className="text-slate-900 dark:text-slate-200">
                     {config.votingAddress
                       ? shortenAddress(config.votingAddress, 5)
                       : "Missing env var"}
@@ -147,7 +178,7 @@ export function Footer() {
                       void copyValue("Voting address", config.votingAddress)
                     }
                     aria-label="Copy Voting address"
-                    className="text-slate-500 hover:text-slate-200"
+                    className="text-slate-400 hover:text-slate-900 dark:text-slate-500 dark:hover:text-slate-200"
                   >
                     <Copy className="h-3.5 w-3.5" />
                   </button>
@@ -157,7 +188,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2 border-t border-slate-800/70 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-2 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800/70 sm:flex-row sm:items-center sm:justify-between">
           <p>VoteChain · Decentralized Student Election Governance</p>
           <p>Public ledger voting: ballots are verifiable and non-anonymous.</p>
         </div>

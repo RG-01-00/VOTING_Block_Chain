@@ -1,20 +1,71 @@
+import { type RefObject } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowLeftRight, LogOut, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  CheckCircle2,
+  Clock,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sun,
+  User,
+  Wallet,
+  XCircle,
+} from "lucide-react";
 import { VoteChainLogo } from "../common/VoteChainLogo";
 import { useBlockchain } from "../../context/BlockchainContext";
-import { getNetworkName, shortenAddress } from "../../utils/format";
+import { useTheme } from "../../context/ThemeContext";
+import type { UserRole } from "../../types/votechain";
+import { shortenAddress } from "../../utils/format";
 
 interface TopNavBarProps {
   menuOpen: boolean;
   onToggleMenu: () => void;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
+  userRole: UserRole;
 }
 
-export function TopNavBar({ menuOpen, onToggleMenu }: TopNavBarProps) {
+export function getRoleDisplayMeta(role: UserRole) {
+  switch (role) {
+    case "Administrator":
+      return {
+        Icon: ShieldCheck,
+        colorClass: "text-blue-600 dark:text-blue-400",
+      };
+    case "Approved Student":
+      return {
+        Icon: CheckCircle2,
+        colorClass: "text-emerald-600 dark:text-emerald-400",
+      };
+    case "Pending Student":
+      return {
+        Icon: Clock,
+        colorClass: "text-amber-600 dark:text-amber-400",
+      };
+    case "Rejected Student":
+    case "Revoked Student":
+      return {
+        Icon: XCircle,
+        colorClass: "text-rose-600 dark:text-rose-400",
+      };
+    default:
+      return {
+        Icon: User,
+        colorClass: "text-slate-500 dark:text-slate-400",
+      };
+  }
+}
+
+export function TopNavBar({
+  menuOpen,
+  onToggleMenu,
+  menuButtonRef,
+  userRole,
+}: TopNavBarProps) {
   const {
     expectedNetworkLabel,
-    connectionStatus,
     walletAddress,
-    chainId,
     isConnecting,
     isWrongNetwork,
     connectWallet,
@@ -22,27 +73,18 @@ export function TopNavBar({ menuOpen, onToggleMenu }: TopNavBarProps) {
     disconnectWallet,
     switchToExpectedNetwork,
   } = useBlockchain();
+  const { theme, toggleTheme } = useTheme();
 
-  const statusLabel =
-    connectionStatus === "ready"
-      ? expectedNetworkLabel
-      : connectionStatus === "connecting"
-      ? "Verifying..."
-      : connectionStatus === "offline"
-      ? "RPC Offline"
-      : connectionStatus === "invalid_setup"
-      ? "Contract Mismatch"
-      : connectionStatus === "unconfigured"
-      ? "Missing Env Config"
-      : getNetworkName(chainId);
+  const { Icon: RoleIcon, colorClass: roleColorClass } =
+    getRoleDisplayMeta(userRole);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-800/70 bg-[#050814]/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/70 dark:bg-[#050814]/85">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Brand Mark */}
         <Link
           to="/"
-          className="inline-flex items-center gap-3 text-slate-100 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-3 text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
         >
           <VoteChainLogo className="h-7 w-7" />
           <span className="text-base font-semibold tracking-tight">
@@ -50,44 +92,57 @@ export function TopNavBar({ menuOpen, onToggleMenu }: TopNavBarProps) {
           </span>
         </Link>
 
-        {/* Right Controls: Network/Wallet Indicator, Connect / Switch Wallet, Hamburger */}
+        {/* Right Controls: Live Role & Wallet Indicator, Theme Switcher, Wallet Controls, Hamburger */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {isWrongNetwork ? (
             <button
               type="button"
               onClick={() => void switchToExpectedNetwork()}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-950/50 whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50 whitespace-nowrap shrink-0"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               Switch to {expectedNetworkLabel}
             </button>
           ) : (
-            <div className="hidden md:inline-flex items-center gap-2 rounded-lg border border-slate-800/90 bg-[#0B1120] px-3 py-2 text-xs text-slate-300 whitespace-nowrap shrink-0">
+            <div className="hidden md:inline-flex items-center gap-2 px-2 py-1 text-xs whitespace-nowrap shrink-0">
               <span
-                className={
-                  connectionStatus === "ready"
-                    ? "text-emerald-400"
-                    : connectionStatus === "offline" ||
-                      connectionStatus === "invalid_setup" ||
-                      connectionStatus === "unconfigured"
-                    ? "text-rose-400"
-                    : "text-slate-400"
-                }
+                className={`inline-flex items-center gap-1.5 font-medium ${roleColorClass}`}
               >
-                {statusLabel}
+                <RoleIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{userRole}</span>
               </span>
               {walletAddress && (
                 <>
-                  <span className="text-slate-600" aria-hidden="true">
+                  <span
+                    className="text-slate-300 dark:text-slate-600"
+                    aria-hidden="true"
+                  >
                     ·
                   </span>
-                  <span className="font-mono text-slate-100 tabular-nums">
+                  <span className="font-mono text-slate-700 dark:text-slate-200 tabular-nums">
                     {shortenAddress(walletAddress)}
                   </span>
                 </>
               )}
             </div>
           )}
+
+          {/* Theme Switcher */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={
+              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+            }
+            title={theme === "dark" ? "Light theme" : "Dark theme"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white shrink-0"
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
 
           {walletAddress ? (
             <>
@@ -96,9 +151,9 @@ export function TopNavBar({ menuOpen, onToggleMenu }: TopNavBarProps) {
                 onClick={() => void switchWallet()}
                 disabled={isConnecting}
                 title={`Switch MetaMask account (current: ${walletAddress})`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/35 bg-[#0F172A] px-3 py-2 text-xs font-medium text-blue-200 transition-colors hover:border-blue-400/60 hover:bg-[#162038] disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-60 dark:border-blue-500/35 dark:bg-[#0F172A] dark:text-blue-200 dark:hover:border-blue-400/60 dark:hover:bg-[#162038] whitespace-nowrap shrink-0"
               >
-                <ArrowLeftRight className="h-3.5 w-3.5 text-blue-400" />
+                <ArrowLeftRight className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                 <span className="font-mono md:hidden tabular-nums">
                   {shortenAddress(walletAddress)}
                 </span>
@@ -111,10 +166,10 @@ export function TopNavBar({ menuOpen, onToggleMenu }: TopNavBarProps) {
                 onClick={() => void disconnectWallet()}
                 title={`Disconnect wallet ${walletAddress}`}
                 aria-label="Disconnect wallet"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-100 transition-colors hover:border-slate-600 hover:bg-[#162038] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-[#162038] whitespace-nowrap shrink-0"
               >
                 <span className="hidden sm:inline">Disconnect</span>
-                <LogOut className="h-3.5 w-3.5 text-slate-400" />
+                <LogOut className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
               </button>
             </>
           ) : (
@@ -131,11 +186,15 @@ export function TopNavBar({ menuOpen, onToggleMenu }: TopNavBarProps) {
 
           {/* Mandatory 3-line Hamburger Menu Trigger */}
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={onToggleMenu}
             aria-expanded={menuOpen}
-            aria-label="Open navigation menu"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 bg-[#0B1120] text-slate-200 transition-colors hover:border-slate-700 hover:text-white shrink-0"
+            aria-controls="votechain-navigation-menu"
+            aria-label={
+              menuOpen ? "Close navigation menu" : "Open navigation menu"
+            }
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-950 dark:border-slate-800 dark:bg-[#0B1120] dark:text-slate-200 dark:hover:border-slate-700 dark:hover:text-white shrink-0"
           >
             <svg
               width="18"

@@ -1,5 +1,7 @@
 import type { BrowserProvider, JsonRpcProvider, Signer } from "ethers";
 import {
+  CandidateApplicationRecord,
+  CandidateApplicationStatus,
   CandidateRecord,
   EffectiveElectionState,
   ElectionRecord,
@@ -23,6 +25,26 @@ function mapCandidate(raw: {
     name: raw.name,
     description: raw.description,
     voteCount: Number(raw.voteCount),
+  };
+}
+
+function mapCandidateApplication(raw: {
+  electionId: bigint | number;
+  applicant: string;
+  name: string;
+  description: string;
+  status: bigint | number;
+  appliedAt: bigint | number;
+  updatedAt: bigint | number;
+}): CandidateApplicationRecord {
+  return {
+    electionId: Number(raw.electionId),
+    applicant: raw.applicant,
+    name: raw.name,
+    description: raw.description,
+    status: Number(raw.status) as CandidateApplicationStatus,
+    appliedAt: Number(raw.appliedAt),
+    updatedAt: Number(raw.updatedAt),
   };
 }
 
@@ -128,6 +150,53 @@ export async function fetchWalletVoteMap(
   return Object.fromEntries(entries);
 }
 
+export async function fetchWalletCandidateApplications(
+  provider: BrowserProvider | JsonRpcProvider,
+  electionIds: number[],
+  walletAddress: string
+): Promise<Record<number, CandidateApplicationRecord>> {
+  if (!walletAddress || electionIds.length === 0) return {};
+  const contract = getVotingContract(provider);
+
+  const results = await Promise.allSettled(
+    electionIds.map(async (id) => {
+      const raw = await contract.getCandidateApplication(id, walletAddress);
+      return [id, mapCandidateApplication(raw)] as const;
+    })
+  );
+
+  const map: Record<number, CandidateApplicationRecord> = {};
+  for (const res of results) {
+    if (res.status === "fulfilled") {
+      const [id, record] = res.value;
+      if (record.status !== CandidateApplicationStatus.None) {
+        map[id] = record;
+      }
+    }
+  }
+  return map;
+}
+
+export async function fetchAllCandidateApplications(
+  provider: BrowserProvider | JsonRpcProvider,
+  electionIds: number[]
+): Promise<CandidateApplicationRecord[]> {
+  if (electionIds.length === 0) return [];
+  const contract = getVotingContract(provider);
+
+  const lists = await Promise.all(
+    electionIds.map(async (id) => {
+      const rawList = await contract.getElectionCandidateApplications(id);
+      return rawList.map(mapCandidateApplication) as CandidateApplicationRecord[];
+    })
+  );
+
+  return lists
+    .flat()
+    .filter((app) => app.status !== CandidateApplicationStatus.None)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 export async function lookupVoterChoice(
   provider: BrowserProvider | JsonRpcProvider,
   electionId: number,
@@ -163,6 +232,74 @@ export async function castVoteTx(
     gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
     timestamp: Math.floor(Date.now() / 1000),
     description: `Voted for ${candidateName} in Election #${electionId}`,
+  };
+}
+
+export async function applyAsCandidateTx(
+  signer: Signer,
+  electionId: number,
+  name: string,
+  description: string,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.applyAsCandidate(
+    electionId,
+    name.trim(),
+    description.trim()
+  );
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Submitted candidate application "${name.trim()}" for Election #${electionId}`,
+  };
+}
+
+export async function approveCandidateApplicationTx(
+  signer: Signer,
+  electionId: number,
+  applicantAddress: string,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.approveCandidateApplication(
+    electionId,
+    applicantAddress
+  );
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Approved candidate application from ${shortenAddress(applicantAddress)} for Election #${electionId}`,
+  };
+}
+
+export async function rejectCandidateApplicationTx(
+  signer: Signer,
+  electionId: number,
+  applicantAddress: string,
+  onPending?: (txHash: string) => void
+): Promise<TransactionReceiptSummary> {
+  const contract = getVotingContract(signer);
+  const tx = await contract.rejectCandidateApplication(
+    electionId,
+    applicantAddress
+  );
+  if (onPending) onPending(tx.hash);
+  const receipt = await tx.wait();
+  return {
+    hash: receipt.hash,
+    blockNumber: Number(receipt.blockNumber),
+    gasUsed: receipt.gasUsed ? receipt.gasUsed.toString() : "0",
+    timestamp: Math.floor(Date.now() / 1000),
+    description: `Rejected candidate application from ${shortenAddress(applicantAddress)} for Election #${electionId}`,
   };
 }
 
@@ -256,6 +393,7 @@ export async function fetchVotingEvents(
   provider: BrowserProvider | JsonRpcProvider,
   options?: {
     voterFilter?: string | null;
+    applicantFilter?: string | null;
     includeAdminEvents?: boolean;
     skipVerification?: boolean;
   }
@@ -269,11 +407,27 @@ export async function fetchVotingEvents(
   }
   const contract = getVotingContract(provider);
   const voterFilter = options?.voterFilter || null;
-  const includeAdmin = options?.includeAdminEvents ?? true;
+  const applicantFilter = options?.applicantFilter ?? voterFilter;
+  const includeAdmin = options?.includeAdminEvents ?? false;
 
   const queries = [
     contract.queryFilter(
       contract.filters.VoteCast(null, null, voterFilter),
+      0,
+      "latest"
+    ),
+    contract.queryFilter(
+      contract.filters.CandidateApplicationSubmitted(null, applicantFilter),
+      0,
+      "latest"
+    ),
+    contract.queryFilter(
+      contract.filters.CandidateApplicationApproved(null, applicantFilter),
+      0,
+      "latest"
+    ),
+    contract.queryFilter(
+      contract.filters.CandidateApplicationRejected(null, applicantFilter),
       0,
       "latest"
     ),
@@ -288,13 +442,24 @@ export async function fetchVotingEvents(
     );
   }
 
-  const results = await Promise.all(queries);
+  const settled = await Promise.allSettled(queries);
+  const getLogs = (idx: number) =>
+    settled[idx]?.status === "fulfilled" ? settled[idx].value : [];
+
+  const voteLogs = getLogs(0);
+  const appSubmittedLogs = getLogs(1);
+  const appApprovedLogs = getLogs(2);
+  const appRejectedLogs = getLogs(3);
+  const createdLogs = includeAdmin ? getLogs(4) : [];
+  const addedLogs = includeAdmin ? getLogs(5) : [];
+  const startedLogs = includeAdmin ? getLogs(6) : [];
+  const endedLogs = includeAdmin ? getLogs(7) : [];
+
   const items: OnChainActivityItem[] = [];
 
-  // Pre-resolve unique block timestamps in parallel for logs without embedded timestamps
   const blockNumbersToFetch = new Set<number>();
-  if (includeAdmin && results.length > 1) {
-    for (const log of [...results[1], ...results[2]]) {
+  if (includeAdmin) {
+    for (const log of [...createdLogs, ...addedLogs]) {
       if ("args" in log) blockNumbersToFetch.add(log.blockNumber);
     }
   }
@@ -312,7 +477,7 @@ export async function fetchVotingEvents(
     );
   }
 
-  for (const log of results[0]) {
+  for (const log of voteLogs) {
     if (!("args" in log)) continue;
     const electionId = Number(log.args[0]);
     const candidateId = Number(log.args[1]);
@@ -332,8 +497,66 @@ export async function fetchVotingEvents(
     });
   }
 
-  if (includeAdmin && results.length > 1) {
-    for (const log of results[1]) {
+  for (const log of appSubmittedLogs) {
+    if (!("args" in log)) continue;
+    const electionId = Number(log.args[0]);
+    const applicant = String(log.args[1]);
+    const name = String(log.args[2]);
+    const ts = Number(log.args[3]);
+    items.push({
+      id: `${log.transactionHash}-${log.index}`,
+      source: "Voting",
+      eventName: "CandidateApplicationSubmitted",
+      summary: `${shortenAddress(applicant)} applied as "${name}" in Election #${electionId}`,
+      actor: applicant,
+      blockNumber: log.blockNumber,
+      timestamp: ts,
+      txHash: log.transactionHash,
+      electionId,
+    });
+  }
+
+  for (const log of appApprovedLogs) {
+    if (!("args" in log)) continue;
+    const electionId = Number(log.args[0]);
+    const applicant = String(log.args[1]);
+    const candidateId = Number(log.args[2]);
+    const name = String(log.args[3]);
+    const ts = Number(log.args[4]);
+    items.push({
+      id: `${log.transactionHash}-${log.index}`,
+      source: "Voting",
+      eventName: "CandidateApplicationApproved",
+      summary: `Approved "${name}" (#${candidateId}) from ${shortenAddress(applicant)} in Election #${electionId}`,
+      actor: applicant,
+      blockNumber: log.blockNumber,
+      timestamp: ts,
+      txHash: log.transactionHash,
+      electionId,
+      candidateId,
+    });
+  }
+
+  for (const log of appRejectedLogs) {
+    if (!("args" in log)) continue;
+    const electionId = Number(log.args[0]);
+    const applicant = String(log.args[1]);
+    const ts = Number(log.args[2]);
+    items.push({
+      id: `${log.transactionHash}-${log.index}`,
+      source: "Voting",
+      eventName: "CandidateApplicationRejected",
+      summary: `Rejected candidate application from ${shortenAddress(applicant)} in Election #${electionId}`,
+      actor: applicant,
+      blockNumber: log.blockNumber,
+      timestamp: ts,
+      txHash: log.transactionHash,
+      electionId,
+    });
+  }
+
+  if (includeAdmin) {
+    for (const log of createdLogs) {
       if (!("args" in log)) continue;
       const electionId = Number(log.args[0]);
       const title = String(log.args[1]);
@@ -350,7 +573,7 @@ export async function fetchVotingEvents(
       });
     }
 
-    for (const log of results[2]) {
+    for (const log of addedLogs) {
       if (!("args" in log)) continue;
       const electionId = Number(log.args[0]);
       const candidateId = Number(log.args[1]);
@@ -369,7 +592,7 @@ export async function fetchVotingEvents(
       });
     }
 
-    for (const log of results[3]) {
+    for (const log of startedLogs) {
       if (!("args" in log)) continue;
       const electionId = Number(log.args[0]);
       const ts = Number(log.args[1]);
@@ -386,7 +609,7 @@ export async function fetchVotingEvents(
       });
     }
 
-    for (const log of results[4]) {
+    for (const log of endedLogs) {
       if (!("args" in log)) continue;
       const electionId = Number(log.args[0]);
       const ts = Number(log.args[1]);
