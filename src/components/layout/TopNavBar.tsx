@@ -164,9 +164,13 @@ export function TopNavBar({
               }`}
             >
               <UserPlus className="h-3.5 w-3.5 shrink-0" />
+<<<<<<< HEAD
               <span className="hidden xs:inline sm:inline">
                 {t.common.registerStudent}
               </span>
+=======
+              <span>Register</span>
+>>>>>>> 2016dc1 (Update voting interface and server)
             </Link>
           ) : (
             <div className="hidden lg:inline-flex items-center gap-2 px-2 py-1 text-xs whitespace-nowrap shrink-0">

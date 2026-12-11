@@ -162,7 +162,11 @@ export function NavigationOverlay({
               <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
                 {walletAddress
                   ? identityLabel === "Unregistered Student"
+<<<<<<< HEAD
                     ? t.common.registerStudent
+=======
+                    ? "Register"
+>>>>>>> 2016dc1 (Update voting interface and server)
                     : identityLabel
                   : "Guest"}
               </span>

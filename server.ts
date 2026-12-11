@@ -7,7 +7,7 @@ import { Contract, JsonRpcProvider, getAddress, isAddress, verifyMessage } from 
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = 3001;
 const HOST = "0.0.0.0";
 const MAX_CV_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
