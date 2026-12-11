@@ -124,3 +124,80 @@ export interface ToastMessage {
   title: string;
   description?: string;
 }
+
+export type LanguageCode = "en" | "fr" | "ar";
+
+export type AvatarMode = "initials" | "preset" | "upload";
+
+export type AvatarPresetId =
+  | "cobalt"
+  | "indigo"
+  | "emerald"
+  | "amber"
+  | "violet"
+  | "teal";
+
+export type NotificationCategory =
+  | "registration"
+  | "candidate"
+  | "election"
+  | "deadline"
+  | "transaction"
+  | "system";
+
+export type NotificationPreferences = Record<NotificationCategory, boolean>;
+
+export interface UserProfileRecord {
+  wallet: string;
+  avatarMode: AvatarMode;
+  avatarPreset: AvatarPresetId;
+  hasUploadedAvatar: boolean;
+  avatarUpdatedAt: number | null;
+  displayBio: string;
+  academicUnit: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface UserSettingsRecord {
+  language: LanguageCode;
+  notifications: NotificationPreferences;
+  onboardingCompleted: boolean;
+}
+
+export interface NotificationReadState {
+  readIds: string[];
+  dismissedIds: string[];
+  updatedAt: number;
+}
+
+export interface UserAccountState {
+  wallet: string;
+  profile: UserProfileRecord;
+  settings: UserSettingsRecord;
+  notifications: NotificationReadState;
+}
+
+export interface AppNotificationItem {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  description: string;
+  timestamp: number;
+  read: boolean;
+  dismissed: boolean;
+  targetRoute?: string;
+  severity: "info" | "success" | "warning" | "error";
+  txHash?: string;
+  electionId?: number;
+}
+
+export interface SessionTxEvent {
+  id: string;
+  actionLabel: string;
+  status: "confirmed" | "failed";
+  description: string;
+  txHash?: string;
+  timestamp: number;
+}
+

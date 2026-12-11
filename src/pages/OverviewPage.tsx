@@ -3,23 +3,31 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Award,
+  Bell,
+  CalendarDays,
   CheckCircle2,
+  Clock,
   Eye,
   FileCheck2,
+  History,
   Shield,
   UserCheck,
   Vote,
 } from "lucide-react";
 import {
+  CandidateApplicationStatus,
   EffectiveElectionState,
   RegistrationStatus,
   type ElectionRecord,
 } from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
+import { useUserAccount } from "../context/UserAccountContext";
+import { useI18n } from "../context/I18nContext";
 import { HeroFilamentVisual } from "../components/dashboard/HeroFilamentVisual";
 import { ElectionCard } from "../components/elections/ElectionCard";
 import { CandidateApplicationModal } from "../components/elections/CandidateApplicationModal";
+import { UserAvatar } from "../components/common/UserAvatar";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -51,6 +59,9 @@ export function OverviewPage({ data }: OverviewPageProps) {
     switchToExpectedNetwork,
     triggerRefresh,
   } = useBlockchain();
+
+  const { profile, notifications } = useUserAccount();
+  const { t, formatRole, formatLocaleDate } = useI18n();
 
   const [applyModalElection, setApplyModalElection] =
     useState<ElectionRecord | null>(null);
@@ -120,6 +131,29 @@ export function OverviewPage({ data }: OverviewPageProps) {
       action: "Inspect Results",
     },
   ];
+
+  const walletApplications = Object.values(data.walletCandidateApps)
+    .filter((a) => a.status !== CandidateApplicationStatus.None)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const upcomingDeadlines = [...activeElections, ...upcomingElections]
+    .slice()
+    .sort((a, b) => {
+      const aTs =
+        a.state.effectiveStatus === EffectiveElectionState.Open
+          ? a.endTime
+          : a.startTime;
+      const bTs =
+        b.state.effectiveStatus === EffectiveElectionState.Open
+          ? b.endTime
+          : b.startTime;
+      return aTs - bTs;
+    })
+    .slice(0, 3);
+
+  const recentNotifications = notifications.slice(0, 3);
+
+
 
   const metricsReady =
     isConfigured &&
@@ -267,79 +301,331 @@ export function OverviewPage({ data }: OverviewPageProps) {
         </div>
       </section>
 
-      {/* ROLE & ELIGIBILITY STATUS BANNER — shown for registered or admin accounts only */}
-      {walletAddress &&
-        isConfigured &&
-        !data.error &&
-        (data.isAdmin || regStatus !== RegistrationStatus.None) && (
-        <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <RevealSection className="flex flex-col gap-4 rounded-xl border border-blue-200/85 bg-white/90 p-5 shadow-sm shadow-blue-950/5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Shield className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span className="font-semibold text-slate-950 dark:text-slate-100">
-                  {data.userRole}
-                </span>
-                {identityLabel !== data.userRole &&
-                  identityLabel !== "Unregistered Student" && (
-                    <>
-                      <span aria-hidden="true" className="text-slate-400">
-                        ·
-                      </span>
-                      <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
-                        {identityLabel}
-                      </span>
-                    </>
-                  )}
+      {/* PERSONALIZED STUDENT / ADMIN HUB — Shown when wallet is connected */}
+      {walletAddress && isConfigured && !data.error && (
+        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-5">
+          <RevealSection className="rounded-2xl border border-blue-200/85 bg-white/95 p-6 shadow-sm shadow-blue-950/5 space-y-6 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-5 dark:border-slate-800/70">
+              <div className="flex items-center gap-4 min-w-0">
+                <UserAvatar
+                  walletAddress={walletAddress}
+                  displayName={
+                    data.isAdmin
+                      ? t.roles.Administrator
+                      : data.currentStudent?.name || formatRole(data.userRole)
+                  }
+                  profile={profile}
+                  size="md"
+                />
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <Shield className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    <span className="font-semibold text-slate-950 dark:text-slate-100">
+                      {data.isAdmin
+                        ? formatRole(data.userRole)
+                        : data.currentStudent?.name || formatRole(data.userRole)}
+                    </span>
+                    {identityLabel !== data.userRole &&
+                      identityLabel !== "Unregistered Student" && (
+                        <>
+                          <span aria-hidden="true" className="text-slate-400">
+                            ·
+                          </span>
+                          <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                            {identityLabel}
+                          </span>
+                        </>
+                      )}
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {data.isAdmin
+                      ? "Signed in as Administrator. Manage students, review applications, and view candidates and votes."
+                      : regStatus === RegistrationStatus.Approved
+                      ? t.dashboard.studentHubSubtitle
+                      : regStatus === RegistrationStatus.Pending
+                      ? t.dashboard.pendingApprovalNote
+                      : t.dashboard.unregisteredSubtitle}
+                  </p>
+                </div>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                {data.isAdmin
-                  ? "Signed in as Administrator. Manage students, candidate applications, and elections."
-                  : regStatus === RegistrationStatus.Approved
-                  ? "Registration approved. You can vote in active elections and apply as a candidate."
-                  : regStatus === RegistrationStatus.Pending
-                  ? "Registration pending administrator approval."
-                  : regStatus === RegistrationStatus.Rejected
-                  ? "Registration rejected. Update and resubmit your Student ID."
-                  : "Voter authorization revoked. Contact an administrator."}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {data.isAdmin && (
-                <Link
-                  to="/admin"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
-                >
-                  Open Administration
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
-              {!data.isAdmin && regStatus === RegistrationStatus.Approved && (
-                <>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {data.isAdmin ? (
                   <Link
-                    to="/apply"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
-                  >
-                    Candidate Applications
-                  </Link>
-                  <Link
-                    to="/vote"
+                    to="/admin"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
                   >
-                    Voting Booth
+                    {t.nav.menuAdmin}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
-                </>
-              )}
-              {!data.isAdmin && regStatus !== RegistrationStatus.Approved && (
+                ) : regStatus === RegistrationStatus.Approved ? (
+                  <>
+                    <Link
+                      to="/apply"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                    >
+                      {t.nav.menuApply}
+                    </Link>
+                    <Link
+                      to="/vote"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                    >
+                      {t.nav.menuVote}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </>
+                ) : (
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                  >
+                    {t.dashboard.completeRegistrationCta}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+
                 <Link
-                  to="/register"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                  to="/profile"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
                 >
-                  View Registration Status
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  {t.dashboard.viewProfile}
                 </Link>
+                <Link
+                  to="/calendar"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <CalendarDays className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  {t.common.calendar}
+                </Link>
+                <Link
+                  to="/activity"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  {t.dashboard.myActivity}
+                </Link>
+              </div>
+            </div>
+
+            {/* Hub Summary Grid */}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              {/* Column 1: Active Ballots / Elections */}
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5 dark:border-slate-800 dark:bg-[#080D1A]">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    {data.isAdmin
+                      ? `${t.electionStates.active} (${activeElections.length})`
+                      : t.dashboard.availableToVote}
+                  </span>
+                  <Link
+                    to="/elections"
+                    className="text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    {t.common.viewAll}
+                  </Link>
+                </div>
+                {activeElections.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.dashboard.noActiveBallots}
+                  </p>
+                ) : (
+                  <ul className="space-y-2 text-xs">
+                    {activeElections.slice(0, 3).map((el) => {
+                      const voted = data.walletVotes[el.id]?.hasVoted;
+                      return (
+                        <li
+                          key={el.id}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <Link
+                            to={`/elections/${el.id}`}
+                            className="truncate font-medium text-slate-800 hover:text-blue-600 dark:text-slate-200 dark:hover:text-blue-400"
+                          >
+                            #{el.id} {el.title}
+                          </Link>
+                          {data.isAdmin ? (
+                            <span className="font-mono text-[11px] text-slate-500 shrink-0 tabular-nums">
+                              {el.totalVotes} {t.common.votes}
+                            </span>
+                          ) : voted ? (
+                            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                              {t.dashboard.alreadyVoted}
+                            </span>
+                          ) : (
+                            <Link
+                              to={`/elections/${el.id}#ballot`}
+                              className="text-[11px] font-semibold text-blue-600 hover:underline dark:text-blue-400 shrink-0"
+                            >
+                              {t.dashboard.castVoteNow}
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {/* Column 2: Upcoming Deadlines */}
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5 dark:border-slate-800 dark:bg-[#080D1A]">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    {t.dashboard.upcomingDeadlinesTitle}
+                  </span>
+                  <Link
+                    to="/calendar"
+                    className="text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    {t.common.calendar}
+                  </Link>
+                </div>
+                {upcomingDeadlines.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.dashboard.noDeadlinesSoon}
+                  </p>
+                ) : (
+                  <ul className="space-y-2 text-xs">
+                    {upcomingDeadlines.map((el) => {
+                      const isActiveNow =
+                        el.state.effectiveStatus === EffectiveElectionState.Open;
+                      return (
+                        <li key={el.id} className="space-y-0.5">
+                          <Link
+                            to={`/elections/${el.id}`}
+                            className="block truncate font-medium text-slate-800 hover:text-blue-600 dark:text-slate-200 dark:hover:text-blue-400"
+                          >
+                            #{el.id} {el.title}
+                          </Link>
+                          <p className="flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            <Clock className="h-3 w-3 shrink-0" />
+                            {isActiveNow
+                              ? t.dashboard.votingEndsIn
+                              : t.dashboard.votingStartsIn}{" "}
+                            {formatLocaleDate(
+                              isActiveNow ? el.endTime : el.startTime
+                            )}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {/* Column 3: My Candidate Applications (Students) OR Upcoming Elections (Admin) */}
+              {!data.isAdmin ? (
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5 dark:border-slate-800 dark:bg-[#080D1A]">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {t.dashboard.myApplicationsTitle}
+                    </span>
+                    <Link
+                      to="/apply"
+                      className="text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                      {t.common.viewAll}
+                    </Link>
+                  </div>
+                  {walletApplications.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t.dashboard.noApplicationsYet}
+                    </p>
+                  ) : (
+                    <ul className="space-y-2 text-xs">
+                      {walletApplications.slice(0, 3).map((app) => (
+                        <li
+                          key={app.electionId}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <Link
+                            to={`/elections/${app.electionId}`}
+                            className="truncate font-medium text-slate-800 hover:text-blue-600 dark:text-slate-200"
+                          >
+                            #{app.electionId} · {app.name}
+                          </Link>
+                          <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 shrink-0">
+                            {app.status === CandidateApplicationStatus.Approved
+                              ? "Approved"
+                              : app.status === CandidateApplicationStatus.Pending
+                              ? "Pending"
+                              : "Rejected"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5 dark:border-slate-800 dark:bg-[#080D1A]">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {t.dashboard.upcomingElectionsTitle}
+                    </span>
+                    <Link
+                      to="/admin?tab=elections"
+                      className="text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                      {t.common.admin}
+                    </Link>
+                  </div>
+                  {upcomingElections.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t.dashboard.noUpcomingElections}
+                    </p>
+                  ) : (
+                    <ul className="space-y-2 text-xs">
+                      {upcomingElections.slice(0, 3).map((el) => (
+                        <li key={el.id} className="truncate">
+                          <Link
+                            to={`/elections/${el.id}`}
+                            className="font-medium text-slate-800 hover:text-blue-600 dark:text-slate-200"
+                          >
+                            #{el.id} · {el.title}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
+
+              {/* Column 4: Recent Notifications */}
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5 dark:border-slate-800 dark:bg-[#080D1A]">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+                    <Bell className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                    {t.dashboard.recentNotificationsTitle}
+                  </span>
+                  <Link
+                    to="/notifications"
+                    className="text-blue-600 hover:underline dark:text-blue-400"
+                  >
+                    {t.common.viewAll}
+                  </Link>
+                </div>
+                {recentNotifications.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.dashboard.noRecentNotifications}
+                  </p>
+                ) : (
+                  <ul className="space-y-2 text-xs">
+                    {recentNotifications.map((n) => (
+                      <li key={n.id} className="truncate">
+                        <Link
+                          to={n.targetRoute || "/notifications"}
+                          className={`block truncate hover:text-blue-600 dark:hover:text-blue-400 ${
+                            n.read
+                              ? "text-slate-600 dark:text-slate-400"
+                              : "font-semibold text-slate-900 dark:text-slate-100"
+                          }`}
+                        >
+                          {n.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           </RevealSection>
         </section>
@@ -675,6 +961,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
             ? data.walletCandidateApps[applyModalElection.id]
             : undefined
         }
+        isAdmin={data.isAdmin}
         onSubmitted={data.reload}
       />
     </div>

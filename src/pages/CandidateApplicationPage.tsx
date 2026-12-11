@@ -123,6 +123,27 @@ export function CandidateApplicationPage({
         />
       ) : data.loading ? (
         <CardSkeletonGrid count={2} />
+      ) : data.isAdmin ? (
+        <EmptyState
+          title="Administrators Cannot Apply as Candidates"
+          description="Administrator wallets oversee elections, view candidates, and review student submissions. Candidate applications are reserved for approved students."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to="/admin?tab=applications"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+              >
+                Review Candidate Applications
+              </Link>
+              <Link
+                to="/elections"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                View Elections & Candidates
+              </Link>
+            </div>
+          }
+        />
       ) : (
         <div className="space-y-8">
           {openForApplications.length === 0 ? (
@@ -191,6 +212,7 @@ export function CandidateApplicationPage({
                     existingApplication={
                       data.walletCandidateApps[selectedElection.id]
                     }
+                    isAdmin={data.isAdmin}
                     onSubmitted={data.reload}
                   />
                 </div>

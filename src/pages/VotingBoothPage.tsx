@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   Eye,
   ShieldAlert,
@@ -220,6 +221,115 @@ export function VotingBoothPage({ data }: { data: VoteChainOverviewState }) {
         />
       ) : data.loading ? (
         <CardSkeletonGrid count={2} />
+      ) : data.isAdmin ? (
+        <div className="space-y-6">
+          <div className="flex flex-col gap-4 rounded-2xl border border-blue-200 bg-blue-50/80 p-6 sm:flex-row sm:items-center sm:justify-between dark:border-blue-500/30 dark:bg-blue-950/20">
+            <div className="flex items-start gap-3">
+              <Eye className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Administrator View-Only Mode
+                </h2>
+                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                  Administrators cannot vote or apply as candidates. You can inspect active candidates and live vote counts below, or open Results & Analytics.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                to="/results"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                View Results
+              </Link>
+              <Link
+                to="/admin"
+                className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-blue-500/40 dark:bg-[#0B1120] dark:text-blue-300"
+              >
+                Admin Governance
+              </Link>
+            </div>
+          </div>
+
+          {openElections.length === 0 ? (
+            <EmptyState
+              title="No active elections are currently open"
+              description="Active elections and their candidate vote totals appear here while voting is open."
+              action={
+                <Link
+                  to="/elections"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Explore Elections
+                </Link>
+              }
+            />
+          ) : (
+            <div className="space-y-6">
+              {openElections.map((el) => (
+                <div
+                  key={el.id}
+                  className="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800/70">
+                    <div>
+                      <p className="font-mono text-xs text-blue-600 dark:text-blue-400 tabular-nums">
+                        Election #{el.id} · {el.totalVotes} votes
+                      </p>
+                      <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                        {el.title}
+                      </h3>
+                    </div>
+                    <Link
+                      to={`/elections/${el.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200"
+                    >
+                      Open Election Details
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+
+                  {el.candidates.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No approved candidates on this election.
+                    </p>
+                  ) : (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {el.candidates.map((cand) => {
+                        const pct =
+                          el.totalVotes > 0
+                            ? ((cand.voteCount / el.totalVotes) * 100).toFixed(1)
+                            : "0.0";
+                        return (
+                          <div
+                            key={cand.id}
+                            className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 dark:border-slate-800 dark:bg-[#080D1A]"
+                          >
+                            <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                              <span className="text-blue-600 dark:text-blue-400">
+                                Candidate #{cand.id}
+                              </span>
+                              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                {cand.voteCount} votes ({pct}%)
+                              </span>
+                            </div>
+                            <p className="text-sm font-semibold text-slate-950 dark:text-slate-100">
+                              {cand.name}
+                            </p>
+                            <p className="text-xs text-slate-600 dark:text-slate-400">
+                              {cand.description}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       ) : !data.isCurrentRegistered ? (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 sm:p-8 space-y-4 dark:border-amber-500/30 dark:bg-amber-950/15">
           <div className="flex items-start gap-3">

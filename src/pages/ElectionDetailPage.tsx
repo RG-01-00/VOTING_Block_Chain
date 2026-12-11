@@ -136,13 +136,16 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
   const isOpenForVoting =
     election?.state.effectiveStatus === EffectiveElectionState.Open;
   const canApplyAsCandidate =
+    !data.isAdmin &&
     election?.status === ElectionStatus.Created &&
     walletApplication?.status !== CandidateApplicationStatus.Pending &&
     walletApplication?.status !== CandidateApplicationStatus.Approved;
 
   const identityLabel = data.resolveIdentity(walletAddress);
   const regStatus = data.currentStudent?.status ?? RegistrationStatus.None;
-  const ineligibleVoteReason = !walletAddress
+  const ineligibleVoteReason = data.isAdmin
+    ? "Administrators cannot vote. You can view candidates and vote counts below."
+    : !walletAddress
     ? "Connect MetaMask to vote."
     : isWrongNetwork
     ? `Switch MetaMask to ${expectedNetworkLabel} (Chain ID ${config.expectedChainId}) to vote.`
@@ -155,6 +158,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
     : "Complete student registration first to unlock voting.";
 
   const canCastVoteNow =
+    !data.isAdmin &&
     Boolean(isOpenForVoting) &&
     Boolean(walletAddress) &&
     !isWrongNetwork &&
@@ -534,12 +538,14 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                   Official Approved Candidates ({election.candidates.length})
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {isOpenForVoting && !walletVote?.hasVoted
+                  {data.isAdmin
+                    ? "Administrator view-only mode: inspect approved candidates and live vote counts."
+                    : isOpenForVoting && !walletVote?.hasVoted
                     ? "Select one candidate below and click Vote to review and confirm your ballot."
                     : "Only administrator-approved candidates appear on the official ballot."}
                 </p>
               </div>
-              {isOpenForVoting && (
+              {isOpenForVoting && !data.isAdmin && (
                 <Link
                   to={`/vote?election=${election.id}`}
                   className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
@@ -605,11 +611,12 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                       walletVote?.hasVoted &&
                       walletVote.candidateId === candidate.id;
                     const isSelected =
+                      !data.isAdmin &&
                       isOpenForVoting &&
                       !walletVote?.hasVoted &&
                       selectedCandidateId === candidate.id;
 
-                    if (isOpenForVoting && !walletVote?.hasVoted) {
+                    if (!data.isAdmin && isOpenForVoting && !walletVote?.hasVoted) {
                       return (
                         <StaggerItem key={candidate.id} className="flex">
                         <button
@@ -722,7 +729,22 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                 </StaggerGrid>
 
                 {/* Visible Vote Bar with Explicit Eligibility Guidance */}
-                {isOpenForVoting && !walletVote?.hasVoted && (
+                {data.isAdmin ? (
+                  <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50/75 p-4 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-blue-500/30 dark:bg-blue-950/20">
+                    <div className="flex items-start gap-2.5 text-blue-900 dark:text-blue-200">
+                      <Eye className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                      <p className="leading-relaxed">
+                        <strong>Administrator View-Only Mode:</strong> Administrators cannot apply as candidates or vote. You can view candidates and live vote counts above or manage elections in Admin Governance.
+                      </p>
+                    </div>
+                    <Link
+                      to={`/results?election=${election.id}`}
+                      className="rounded-lg border border-blue-300 bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-500/40 dark:bg-[#0B1120] dark:text-blue-300 whitespace-nowrap shrink-0"
+                    >
+                      View Results & Analytics
+                    </Link>
+                  </div>
+                ) : isOpenForVoting && !walletVote?.hasVoted && (
                   <div className="rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs space-y-4 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none">
                     {!canCastVoteNow && (
                       <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-500/30 dark:bg-amber-950/15">
@@ -793,7 +815,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                   </div>
                 )}
 
-                {!isOpenForVoting && !walletVote?.hasVoted && (
+                {!data.isAdmin && !isOpenForVoting && !walletVote?.hasVoted && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-400">
                     {election.state.effectiveStatus ===
                     EffectiveElectionState.Created
@@ -876,6 +898,7 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
         isCurrentRegistered={data.isCurrentRegistered}
         currentStudent={data.currentStudent}
         existingApplication={walletApplication}
+        isAdmin={data.isAdmin}
         onSubmitted={data.reload}
       />
 

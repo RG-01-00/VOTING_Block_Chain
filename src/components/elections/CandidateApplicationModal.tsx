@@ -14,6 +14,7 @@ interface CandidateApplicationModalProps {
   isCurrentRegistered: boolean;
   currentStudent: StudentRecord | null;
   existingApplication?: CandidateApplicationRecord;
+  isAdmin?: boolean;
   onSubmitted?: () => void;
 }
 
@@ -24,6 +25,7 @@ export function CandidateApplicationModal({
   isCurrentRegistered,
   currentStudent,
   existingApplication,
+  isAdmin = false,
   onSubmitted,
 }: CandidateApplicationModalProps) {
   useEffect(() => {
@@ -77,6 +79,7 @@ export function CandidateApplicationModal({
           isCurrentRegistered={isCurrentRegistered}
           currentStudent={currentStudent}
           existingApplication={existingApplication}
+          isAdmin={isAdmin}
           onSubmitted={onSubmitted}
         />
       </div>

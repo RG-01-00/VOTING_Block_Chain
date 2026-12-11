@@ -3,11 +3,13 @@ import { Copy } from "lucide-react";
 import { VoteChainLogo } from "../common/VoteChainLogo";
 import { useBlockchain } from "../../context/BlockchainContext";
 import { useToast } from "../../context/ToastContext";
+import { useI18n } from "../../context/I18nContext";
 import { shortenAddress } from "../../utils/format";
 
 export function Footer() {
   const { config, expectedNetworkLabel } = useBlockchain();
   const { pushToast } = useToast();
+  const { t } = useI18n();
 
   const copyValue = async (label: string, value: string) => {
     if (!value) return;
@@ -43,7 +45,7 @@ export function Footer() {
 
           <div className="space-y-3">
             <p className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-              Navigation
+              {t.nav.governanceSection}
             </p>
             <ul className="space-y-2 text-xs">
               <li>
@@ -51,7 +53,15 @@ export function Footer() {
                   to="/elections"
                   className="hover:text-slate-950 dark:hover:text-slate-100"
                 >
-                  Explore Elections
+                  {t.nav.menuElections}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/calendar"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
+                  {t.nav.menuCalendar}
                 </Link>
               </li>
               <li>
@@ -59,15 +69,7 @@ export function Footer() {
                   to="/register"
                   className="hover:text-slate-950 dark:hover:text-slate-100"
                 >
-                  Student Registration
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/apply"
-                  className="hover:text-slate-950 dark:hover:text-slate-100"
-                >
-                  Candidate Application
+                  {t.nav.menuRegister}
                 </Link>
               </li>
               <li>
@@ -75,7 +77,7 @@ export function Footer() {
                   to="/vote"
                   className="hover:text-slate-950 dark:hover:text-slate-100"
                 >
-                  Voting Booth
+                  {t.nav.menuVote}
                 </Link>
               </li>
               <li>
@@ -83,7 +85,7 @@ export function Footer() {
                   to="/results"
                   className="hover:text-slate-950 dark:hover:text-slate-100"
                 >
-                  Results & Analytics
+                  {t.nav.menuResults}
                 </Link>
               </li>
             </ul>
@@ -91,35 +93,43 @@ export function Footer() {
 
           <div className="space-y-3">
             <p className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-              Documentation & Contact
+              {t.nav.accountSection}
             </p>
             <ul className="space-y-2 text-xs">
               <li>
-                <a
-                  href="/#how-it-works"
+                <Link
+                  to="/profile"
                   className="hover:text-slate-950 dark:hover:text-slate-100"
                 >
-                  Election Workflow
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#transparency"
-                  className="hover:text-slate-950 dark:hover:text-slate-100"
-                >
-                  On-Chain Auditability
-                </a>
+                  {t.nav.menuProfile}
+                </Link>
               </li>
               <li>
                 <Link
-                  to="/activity"
+                  to="/notifications"
                   className="hover:text-slate-950 dark:hover:text-slate-100"
                 >
-                  My Activity Receipts
+                  {t.nav.menuNotifications}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/settings"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
+                  {t.nav.menuSettings}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/help"
+                  className="hover:text-slate-950 dark:hover:text-slate-100"
+                >
+                  {t.nav.menuHelp}
                 </Link>
               </li>
               <li className="text-slate-500">
-                University Governance Desk · governance@votechain.edu
+                governance@votechain.edu
               </li>
             </ul>
           </div>

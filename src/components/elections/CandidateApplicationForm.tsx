@@ -34,6 +34,7 @@ import {
   RegistrationStatusText,
   TransactionStatusPanel,
 } from "../common/FeedbackPrimitives";
+import { ConfirmActionModal } from "../common/ConfirmActionModal";
 import { formatTimestamp } from "../../utils/format";
 
 interface CandidateApplicationFormProps {
@@ -41,6 +42,7 @@ interface CandidateApplicationFormProps {
   isCurrentRegistered: boolean;
   currentStudent: StudentRecord | null;
   existingApplication?: CandidateApplicationRecord;
+  isAdmin?: boolean;
   onSubmitted?: () => void;
 }
 
@@ -56,6 +58,7 @@ export function CandidateApplicationForm({
   isCurrentRegistered,
   currentStudent,
   existingApplication,
+  isAdmin = false,
   onSubmitted,
 }: CandidateApplicationFormProps) {
   const {
@@ -83,6 +86,7 @@ export function CandidateApplicationForm({
   const [cvUploadedName, setCvUploadedName] = useState<string | null>(null);
   const [cvUploadFailure, setCvUploadFailure] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (currentStudent?.name && !candidateName) {
@@ -105,6 +109,7 @@ export function CandidateApplicationForm({
   const electionAcceptsApplications = election.status === ElectionStatus.Created;
 
   const canSubmit =
+    !isAdmin &&
     electionAcceptsApplications &&
     isCurrentRegistered &&
     (appStatus === CandidateApplicationStatus.None ||
@@ -132,9 +137,9 @@ export function CandidateApplicationForm({
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!signer || !walletAddress) return;
+    if (!signer || !walletAddress || isAdmin) return;
 
     if (!candidateName.trim()) {
       setValidationError("Candidate display name is required.");
@@ -162,6 +167,11 @@ export function CandidateApplicationForm({
     setValidationError(null);
     setCvUploadFailure(null);
     setCvUploadedName(null);
+    setConfirmOpen(true);
+  };
+
+  const executeConfirmedApplication = async () => {
+    if (!signer || !walletAddress || isAdmin) return;
 
     const txReceipt = await txRunner.execute(
       "Candidate Application",
@@ -176,6 +186,7 @@ export function CandidateApplicationForm({
     );
 
     if (!txReceipt) return;
+    setConfirmOpen(false);
 
     if (selectedCv && cvCapabilities?.supported) {
       setCvUploading(true);
@@ -265,6 +276,27 @@ export function CandidateApplicationForm({
             Switch Network
           </button>
         </div>
+      ) : isAdmin ? (
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 space-y-3 dark:border-blue-500/30 dark:bg-blue-950/20">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Administrators Cannot Apply as Candidates
+              </p>
+              <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                Administrator accounts can only view candidates, review student applications, and manage elections. Candidate self-applications are restricted to approved student wallets.
+              </p>
+              <Link
+                to="/admin?tab=applications"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+              >
+                Review Student Applications
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
       ) : !isCurrentRegistered ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3 dark:border-amber-500/30 dark:bg-amber-950/15">
           <div className="flex items-start gap-3">
@@ -325,7 +357,7 @@ export function CandidateApplicationForm({
           </p>
         </div>
       ) : (
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {appStatus === CandidateApplicationStatus.Rejected && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs leading-relaxed text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/20 dark:text-rose-200">
               Your previous candidate application for this election was rejected. You may submit an updated application below before the election is published.
@@ -511,6 +543,27 @@ export function CandidateApplicationForm({
           </div>
         </form>
       )}
+
+      <ConfirmActionModal
+        isOpen={confirmOpen}
+        title="Confirm Candidate Application"
+        description="Review your candidacy details before signing the smart contract transaction."
+        actionName="Apply as Candidate"
+        walletAddress={walletAddress}
+        electionLabel={`#${election.id} · ${election.title}`}
+        candidateLabel={candidateName.trim()}
+        detailRows={[
+          {
+            label: "Optional PDF CV",
+            value: selectedCv ? selectedCv.name : "None attached",
+          },
+        ]}
+        isBusy={txRunner.isBusy || cvUploading}
+        onConfirm={() => void executeConfirmedApplication()}
+        onCancel={() => {
+          if (!txRunner.isBusy && !cvUploading) setConfirmOpen(false);
+        }}
+      />
     </div>
   );
 }

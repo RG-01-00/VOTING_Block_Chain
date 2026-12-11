@@ -56,6 +56,7 @@ import {
   type StoredCvMetadata,
 } from "../services/candidateCv";
 import { BackButton } from "../components/common/BackButton";
+import { ConfirmActionModal } from "../components/common/ConfirmActionModal";
 import {
   CandidateApplicationStatusText,
   CardSkeletonGrid,
@@ -152,6 +153,15 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
   const candidateNameInputRefs = useRef<Record<number, HTMLInputElement | null>>(
     {}
   );
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    actionName: string;
+    electionLabel?: string;
+    candidateLabel?: string;
+    severity: "primary" | "warning" | "danger";
+    run: () => Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     const param = searchParams.get("tab");
@@ -875,16 +885,26 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                             disabled={!signer || txRunner.isBusy}
                                             onClick={() =>
                                               signer &&
-                                              void txRunner.execute(
-                                                "Reject Student",
-                                                (onPending) =>
-                                                  rejectStudentTx(
-                                                    signer,
-                                                    s.wallet,
-                                                    onPending,
-                                                    s.studentId
-                                                  )
-                                              )
+                                              setPendingConfirm({
+                                                title: "Reject Student Registration",
+                                                description: `Reject the registration request for ${s.name} (${s.studentId})?`,
+                                                actionName: "Reject Student",
+                                                candidateLabel: `${s.name} (${s.studentId})`,
+                                                severity: "danger",
+                                                run: async () => {
+                                                  await txRunner.execute(
+                                                    "Reject Student",
+                                                    (onPending) =>
+                                                      rejectStudentTx(
+                                                        signer,
+                                                        s.wallet,
+                                                        onPending,
+                                                        s.studentId
+                                                      )
+                                                  );
+                                                  setPendingConfirm(null);
+                                                },
+                                              })
                                             }
                                             className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
                                           >
@@ -899,16 +919,26 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                           disabled={!signer || txRunner.isBusy}
                                           onClick={() =>
                                             signer &&
-                                            void txRunner.execute(
-                                              "Revoke Student",
-                                              (onPending) =>
-                                                revokeStudentTx(
-                                                  signer,
-                                                  s.wallet,
-                                                  onPending,
-                                                  s.studentId
-                                                )
-                                            )
+                                            setPendingConfirm({
+                                              title: "Revoke Student Authorization",
+                                              description: `Revoke voting and candidacy authorization for ${s.name} (${s.studentId})?`,
+                                              actionName: "Revoke Student",
+                                              candidateLabel: `${s.name} (${s.studentId})`,
+                                              severity: "danger",
+                                              run: async () => {
+                                                await txRunner.execute(
+                                                  "Revoke Student",
+                                                  (onPending) =>
+                                                    revokeStudentTx(
+                                                      signer,
+                                                      s.wallet,
+                                                      onPending,
+                                                      s.studentId
+                                                    )
+                                                );
+                                                setPendingConfirm(null);
+                                              },
+                                            })
                                           }
                                           className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
                                         >
@@ -1173,17 +1203,28 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                           disabled={!signer || txRunner.isBusy}
                                           onClick={() =>
                                             signer &&
-                                            void txRunner.execute(
-                                              "Reject Candidate",
-                                              (onPending) =>
-                                                rejectCandidateApplicationTx(
-                                                  signer,
-                                                  app.electionId,
-                                                  app.applicant,
-                                                  onPending,
-                                                  applicantLabel
-                                                )
-                                            )
+                                            setPendingConfirm({
+                                              title: "Reject Candidate Application",
+                                              description: `Reject candidate application "${app.name}" from ${applicantLabel}?`,
+                                              actionName: "Reject Candidate",
+                                              electionLabel: `#${app.electionId} · ${election?.title ?? ""}`,
+                                              candidateLabel: `${app.name} (${applicantLabel})`,
+                                              severity: "danger",
+                                              run: async () => {
+                                                await txRunner.execute(
+                                                  "Reject Candidate",
+                                                  (onPending) =>
+                                                    rejectCandidateApplicationTx(
+                                                      signer,
+                                                      app.electionId,
+                                                      app.applicant,
+                                                      onPending,
+                                                      applicantLabel
+                                                    )
+                                                );
+                                                setPendingConfirm(null);
+                                              },
+                                            })
                                           }
                                           className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
                                         >
@@ -1292,15 +1333,31 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                                   disabled={!signer || txRunner.isBusy}
                                   onClick={() =>
                                     signer &&
-                                    void txRunner.execute(
-                                      "Close Voting",
-                                      (onPending) =>
-                                        endElectionTx(
-                                          signer,
-                                          election.id,
-                                          onPending
-                                        )
-                                    )
+                                    setPendingConfirm({
+                                      title: election.state.activePastEndTime
+                                        ? "Finalize Expired Election"
+                                        : "Close Active Voting Early",
+                                      description: election.state.activePastEndTime
+                                        ? `Finalize Election #${election.id} (${election.title}) and lock final tallies on-chain?`
+                                        : `End voting now for Election #${election.id} (${election.title})? Once closed, no additional ballots can be cast.`,
+                                      actionName: election.state.activePastEndTime
+                                        ? "Close Expired Voting"
+                                        : "Close Voting",
+                                      electionLabel: `#${election.id} · ${election.title}`,
+                                      severity: "warning",
+                                      run: async () => {
+                                        await txRunner.execute(
+                                          "Close Voting",
+                                          (onPending) =>
+                                            endElectionTx(
+                                              signer,
+                                              election.id,
+                                              onPending
+                                            )
+                                        );
+                                        setPendingConfirm(null);
+                                      },
+                                    })
                                   }
                                   className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
                                 >
@@ -1769,6 +1826,23 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        isOpen={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title ?? ""}
+        description={pendingConfirm?.description}
+        actionName={pendingConfirm?.actionName ?? ""}
+        walletAddress={walletAddress}
+        electionLabel={pendingConfirm?.electionLabel}
+        candidateLabel={pendingConfirm?.candidateLabel}
+        severity={pendingConfirm?.severity ?? "warning"}
+        isBusy={txRunner.isBusy}
+        onConfirm={() => {
+          if (pendingConfirm) void pendingConfirm.run();
+        }}
+        onCancel={() => {
+          if (!txRunner.isBusy) setPendingConfirm(null);
+        }}
+      />
     </div>
   );
 }

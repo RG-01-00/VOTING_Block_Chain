@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Award, CheckCircle2, Eye, Wallet } from "lucide-react";
+import { ArrowRight, Award, CheckCircle2, Eye, ShieldCheck, Wallet } from "lucide-react";
 import { RegistrationStatus } from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
 import { useTransaction } from "../hooks/useTransaction";
 import { submitRegistrationRequest } from "../services/registry";
 import { BackButton } from "../components/common/BackButton";
+import { ConfirmActionModal } from "../components/common/ConfirmActionModal";
 import {
   CardSkeletonGrid,
   ElectionServiceStatus,
@@ -48,16 +49,19 @@ export function RegistrationPage({
   const [fullName, setFullName] = useState("");
   const [studentId, setStudentId] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const student = data.currentStudent;
   const status = student?.status ?? RegistrationStatus.None;
   const canSubmitForm =
-    status === RegistrationStatus.None || status === RegistrationStatus.Rejected;
+    !data.isAdmin &&
+    (status === RegistrationStatus.None ||
+      status === RegistrationStatus.Rejected);
   const identityLabel = student?.studentId || data.resolveIdentity(walletAddress);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!signer) return;
+    if (!signer || data.isAdmin) return;
 
     const cleanName = fullName.trim();
     const cleanId = studentId.trim();
@@ -72,10 +76,20 @@ export function RegistrationPage({
     }
 
     setValidationError(null);
+    setConfirmOpen(true);
+  };
+
+  const executeRegistration = async () => {
+    if (!signer || data.isAdmin) return;
+    const cleanName = fullName.trim();
+    const cleanId = studentId.trim();
+    if (!cleanName || !cleanId) return;
+
     const result = await txRunner.execute("Registration Request", (onPending) =>
       submitRegistrationRequest(signer, cleanName, cleanId, onPending)
     );
     if (result) {
+      setConfirmOpen(false);
       setFullName("");
       setStudentId("");
       data.reload();
@@ -144,6 +158,35 @@ export function RegistrationPage({
         />
       ) : data.loading ? (
         <CardSkeletonGrid count={1} />
+      ) : data.isAdmin ? (
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/80 p-6 sm:p-8 space-y-4 dark:border-blue-500/30 dark:bg-blue-950/20">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                Administrator Wallet Detected
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                Administrator accounts approve or reject student registrations and view candidates and vote counts. Administrators do not register as student voters or candidates.
+              </p>
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <Link
+                  to="/admin?tab=students"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+                >
+                  Open Student Approvals
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  to="/elections"
+                  className="inline-flex items-center gap-2 rounded-lg border border-blue-300 bg-white px-4 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-blue-500/40 dark:bg-[#0B1120] dark:text-blue-300"
+                >
+                  View Elections
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="space-y-6">
           {/* Current Status Card */}
@@ -237,7 +280,7 @@ export function RegistrationPage({
           {canSubmitForm && (
             <RevealSection delay={0.05}>
               <form
-                onSubmit={(e) => void handleSubmit(e)}
+                onSubmit={handleSubmit}
                 className="rounded-2xl border border-slate-200 bg-white/95 p-6 sm:p-8 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120]/95 dark:shadow-none"
               >
                 <div className="space-y-1">
@@ -325,6 +368,23 @@ export function RegistrationPage({
           )}
         </div>
       )}
+
+      <ConfirmActionModal
+        isOpen={confirmOpen}
+        title="Confirm Student Registration"
+        description="Verify your official Full Name and Student ID before signing in MetaMask."
+        actionName="Submit Registration Request"
+        walletAddress={walletAddress}
+        detailRows={[
+          { label: "Full Name", value: fullName.trim() },
+          { label: "Student ID", value: studentId.trim(), mono: true },
+        ]}
+        isBusy={txRunner.isBusy}
+        onConfirm={() => void executeRegistration()}
+        onCancel={() => {
+          if (!txRunner.isBusy) setConfirmOpen(false);
+        }}
+      />
     </div>
   );
 }

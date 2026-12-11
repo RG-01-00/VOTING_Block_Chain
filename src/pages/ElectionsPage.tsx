@@ -226,6 +226,7 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
             ? data.walletCandidateApps[applyModalElection.id]
             : undefined
         }
+        isAdmin={data.isAdmin}
         onSubmitted={data.reload}
       />
     </div>

@@ -6,10 +6,12 @@ import type {
 import { parseBlockchainError } from "../utils/format";
 import { useToast } from "../context/ToastContext";
 import { useBlockchain } from "../context/BlockchainContext";
+import { useUserAccountOptional } from "../context/UserAccountContext";
 
 export function useTransaction() {
   const { pushToast } = useToast();
   const { triggerRefresh } = useBlockchain();
+  const account = useUserAccountOptional();
 
   const [phase, setPhase] = useState<TransactionPhase>("idle");
   const [pendingHash, setPendingHash] = useState<string | null>(null);
@@ -47,6 +49,12 @@ export function useTransaction() {
         setReceipt(result);
         setPhase("confirmed");
         triggerRefresh();
+        account?.recordTxEvent({
+          actionLabel,
+          status: "confirmed",
+          description: result.description,
+          txHash: result.hash,
+        });
         pushToast({
           variant: "success",
           title: `${actionLabel} confirmed`,
@@ -57,6 +65,11 @@ export function useTransaction() {
         const parsed = parseBlockchainError(err);
         setErrorMessage(parsed);
         setPhase("failed");
+        account?.recordTxEvent({
+          actionLabel,
+          status: "failed",
+          description: parsed,
+        });
         pushToast({
           variant: "error",
           title: `${actionLabel} failed`,
@@ -65,7 +78,7 @@ export function useTransaction() {
         return null;
       }
     },
-    [pushToast, triggerRefresh]
+    [pushToast, triggerRefresh, account]
   );
 
   return {

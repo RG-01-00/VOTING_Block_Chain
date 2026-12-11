@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   CheckCircle2,
+  Eye,
   Users,
   Vote,
 } from "lucide-react";
@@ -50,6 +51,7 @@ export function ElectionCard({
 
   const appStatus = candidateApplication?.status ?? CandidateApplicationStatus.None;
   const canOpenApplyModal =
+    !isAdmin &&
     isCreated &&
     Boolean(onApplyAsCandidate) &&
     appStatus !== CandidateApplicationStatus.Pending &&
@@ -147,19 +149,29 @@ export function ElectionCard({
           onClick={stopProp}
         >
           <div className="flex flex-wrap items-center gap-2">
-            {walletVotedCandidateId && walletVotedCandidateId > 0 ? (
+            {!isAdmin && walletVotedCandidateId && walletVotedCandidateId > 0 ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Voted (Candidate #{walletVotedCandidateId})
               </span>
             ) : isOpen ? (
-              <Link
-                to={`/elections/${election.id}#ballot`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
-              >
-                Vote
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              isAdmin ? (
+                <Link
+                  to={`/elections/${election.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3.5 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-500/40 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50 whitespace-nowrap"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  View Candidates & Votes
+                </Link>
+              ) : (
+                <Link
+                  to={`/elections/${election.id}#ballot`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
+                >
+                  Vote
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )
             ) : (
               <>
                 {isAdmin && isCreated && (
