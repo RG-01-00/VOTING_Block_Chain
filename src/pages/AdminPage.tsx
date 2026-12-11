@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Activity,
   Award,
@@ -7,6 +8,7 @@ import {
   FileText,
   Lock,
   Plus,
+  Rocket,
   Search,
   ShieldCheck,
   Unlock,
@@ -120,10 +122,43 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
   const auditFeed = useAdminAuditEvents(data.isAdmin);
   const txRunner = useTransaction();
 
-  const [tab, setTab] = useState<AdminTab>("students");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
+  const resolvedTabParam: AdminTab =
+    initialTabParam === "applications" ||
+    initialTabParam === "elections" ||
+    initialTabParam === "audit" ||
+    initialTabParam === "students"
+      ? initialTabParam
+      : "students";
+
+  const [tab, setTab] = useState<AdminTab>(resolvedTabParam);
   const [rosterSearch, setRosterSearch] = useState("");
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
   const [appFilter, setAppFilter] = useState<ApplicationFilter>("all");
+  const [publishNeedsCandidateId, setPublishNeedsCandidateId] = useState<
+    number | null
+  >(null);
+  const candidateNameInputRefs = useRef<Record<number, HTMLInputElement | null>>(
+    {}
+  );
+
+  useEffect(() => {
+    const param = searchParams.get("tab");
+    if (
+      param === "students" ||
+      param === "applications" ||
+      param === "elections" ||
+      param === "audit"
+    ) {
+      setTab(param);
+    }
+  }, [searchParams]);
+
+  const handleSelectTab = (nextTab: AdminTab) => {
+    setTab(nextTab);
+    setSearchParams({ tab: nextTab });
+  };
 
   // Restricted off-chain CV review state (in-memory only — never stored in localStorage/sessionStorage)
   const [cvCapabilities, setCvCapabilities] =
@@ -346,7 +381,11 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
     }
   };
 
-  const handleAddCandidate = async (e: FormEvent, electionId: number) => {
+  const handleAddCandidate = async (
+    e: FormEvent,
+    electionId: number,
+    alsoPublish = false
+  ) => {
     e.preventDefault();
     if (!signer) return;
     const name = (candNameMap[electionId] || "").trim();
@@ -359,8 +398,62 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
     if (res) {
       setCandNameMap((prev) => ({ ...prev, [electionId]: "" }));
       setCandDescMap((prev) => ({ ...prev, [electionId]: "" }));
+      setPublishNeedsCandidateId((prev) => (prev === electionId ? null : prev));
+
+      if (alsoPublish) {
+        await txRunner.execute("Publish Election", (onPending) =>
+          startElectionTx(signer, electionId, onPending)
+        );
+      }
     }
   };
+
+  const handlePublishElectionClick = async (
+    electionId: number,
+    candidateCount: number
+  ) => {
+    if (!signer) {
+      pushToast({
+        variant: "warning",
+        title: "Connect administrator wallet",
+        description: "Connect MetaMask to publish this election on-chain.",
+      });
+      return;
+    }
+    if (candidateCount === 0) {
+      setPublishNeedsCandidateId(electionId);
+      pushToast({
+        variant: "info",
+        title: "Add at least 1 candidate to publish",
+        description:
+          "The Voting contract requires at least 1 candidate before publishing. Enter a candidate below or approve an application.",
+      });
+      setTimeout(() => {
+        candidateNameInputRefs.current[electionId]?.focus();
+      }, 50);
+      return;
+    }
+
+    setPublishNeedsCandidateId((prev) => (prev === electionId ? null : prev));
+    await txRunner.execute("Publish Election", (onPending) =>
+      startElectionTx(signer, electionId, onPending)
+    );
+  };
+
+  const draftElectionsCount = useMemo(
+    () =>
+      data.elections.filter((e) => e.status === ElectionStatus.Created).length,
+    [data.elections]
+  );
+
+  const sortedAdminElections = useMemo(() => {
+    return [...data.elections].sort((a, b) => {
+      const aDraft = a.status === ElectionStatus.Created ? 0 : 1;
+      const bDraft = b.status === ElectionStatus.Created ? 0 : 1;
+      if (aDraft !== bDraft) return aDraft - bDraft;
+      return b.id - a.id;
+    });
+  }, [data.elections]);
 
   const copyTxHash = async (hash: string) => {
     try {
@@ -475,7 +568,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-4 dark:border-slate-800/80">
             <button
               type="button"
-              onClick={() => setTab("students")}
+              onClick={() => handleSelectTab("students")}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === "students"
                   ? "bg-[#2563EB] text-white"
@@ -487,7 +580,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
             </button>
             <button
               type="button"
-              onClick={() => setTab("applications")}
+              onClick={() => handleSelectTab("applications")}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === "applications"
                   ? "bg-[#2563EB] text-white"
@@ -499,7 +592,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
             </button>
             <button
               type="button"
-              onClick={() => setTab("elections")}
+              onClick={() => handleSelectTab("elections")}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === "elections"
                   ? "bg-[#2563EB] text-white"
@@ -507,11 +600,11 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
               }`}
             >
               <Vote className="h-3.5 w-3.5" />
-              Elections & Candidates ({data.elections.length})
+              Elections & Publish ({data.elections.length})
             </button>
             <button
               type="button"
-              onClick={() => setTab("audit")}
+              onClick={() => handleSelectTab("audit")}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === "audit"
                   ? "bg-[#2563EB] text-white"
@@ -522,6 +615,28 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
               Audit Log ({auditFeed.events.length})
             </button>
           </div>
+
+          {canManageVoting && draftElectionsCount > 0 && tab !== "elections" && (
+            <div className="flex flex-col gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-500/30 dark:bg-emerald-950/15">
+              <div className="space-y-0.5 text-xs">
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  {draftElectionsCount} Draft{" "}
+                  {draftElectionsCount === 1 ? "election" : "elections"} awaiting publication
+                </p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  Open Elections & Publish to add candidates or publish your Draft election for student voting.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectTab("elections")}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 whitespace-nowrap shrink-0"
+              >
+                <Rocket className="h-3.5 w-3.5" />
+                Go to Publish Elections
+              </button>
+            </div>
+          )}
 
           {tab === "students" ? (
             <div className="space-y-6">
@@ -996,6 +1111,226 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                 />
               )}
 
+              {/* Election Lifecycle & Candidate Management (Drafts First for Easy Publishing) */}
+              <div className="space-y-4">
+                <h2 className="text-base font-semibold text-slate-950 dark:text-slate-100">
+                  Manage Existing Elections ({data.elections.length})
+                </h2>
+
+                {data.elections.length === 0 ? (
+                  <EmptyState
+                    title="No elections created yet"
+                    description="Create your first election draft below, add or approve candidates, and click Publish Election."
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    {sortedAdminElections.map((election) => (
+                      <div
+                        key={election.id}
+                        id={`admin-election-${election.id}`}
+                        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
+                      >
+                        <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between dark:border-slate-800/80">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                              <span className="font-mono tabular-nums">
+                                #{election.id}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <ElectionStateText
+                                state={election.state.effectiveStatus}
+                              />
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {election.candidateCount} candidates ·{" "}
+                                {election.totalVotes} votes
+                              </span>
+                            </div>
+                            <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
+                              {election.title}
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              Window: {formatTimestamp(election.startTime)} →{" "}
+                              {formatTimestamp(election.endTime)}
+                            </p>
+                          </div>
+
+                          {canManageVoting && (
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {election.status === ElectionStatus.Created && (
+                                <button
+                                  type="button"
+                                  disabled={txRunner.isBusy}
+                                  onClick={() =>
+                                    void handlePublishElectionClick(
+                                      election.id,
+                                      election.candidateCount
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                                >
+                                  <Rocket className="h-3.5 w-3.5" />
+                                  Publish Election
+                                </button>
+                              )}
+
+                              {election.status === ElectionStatus.Active && (
+                                <button
+                                  type="button"
+                                  disabled={!signer || txRunner.isBusy}
+                                  onClick={() =>
+                                    signer &&
+                                    void txRunner.execute(
+                                      "Close Voting",
+                                      (onPending) =>
+                                        endElectionTx(
+                                          signer,
+                                          election.id,
+                                          onPending
+                                        )
+                                    )
+                                  }
+                                  className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
+                                >
+                                  {election.state.activePastEndTime
+                                    ? "Close Expired Voting"
+                                    : "Close Voting"}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {election.status === ElectionStatus.Created ? (
+                          <div
+                            className={`rounded-xl border px-4 py-3 text-xs ${
+                              publishNeedsCandidateId === election.id
+                                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/20 dark:text-amber-200"
+                                : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-[#080D1A] dark:text-slate-400"
+                            }`}
+                          >
+                            {election.candidateCount === 0
+                              ? "Add at least 1 candidate to publish: The Voting smart contract requires at least 1 candidate before publishing. Enter a candidate below and click Add & Publish, or approve a pending student application."
+                              : "Draft status: Candidates ready. Click Publish Election above to activate voting according to the start/end schedule."}
+                          </div>
+                        ) : election.state.effectiveStatus ===
+                          EffectiveElectionState.Scheduled ? (
+                          <p className="text-xs text-blue-700 dark:text-blue-400">
+                            Published & Scheduled: Voting opens automatically at{" "}
+                            <span className="font-mono">
+                              {formatTimestamp(election.startTime)}
+                            </span>
+                            .
+                          </p>
+                        ) : election.state.effectiveStatus ===
+                          EffectiveElectionState.Open ? (
+                          <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                            Published & Active: Accepting votes from approved students.
+                          </p>
+                        ) : null}
+
+                        {/* Official Candidates & Direct Add Candidate Form */}
+                        <div className="space-y-4">
+                          {election.candidates.length > 0 && (
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                              {election.candidates.map((cand) => (
+                                <div
+                                  key={cand.id}
+                                  className="border-t border-slate-200 pt-3 text-xs space-y-1 dark:border-slate-800/80"
+                                >
+                                  <div className="flex items-center justify-between font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                                    <span>Candidate #{cand.id}</span>
+                                    <span>{cand.voteCount} votes</span>
+                                  </div>
+                                  <p className="font-semibold text-slate-950 dark:text-slate-100">
+                                    {cand.name}
+                                  </p>
+                                  <p className="text-slate-600 dark:text-slate-400">
+                                    {cand.description}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {canManageVoting &&
+                            election.status === ElectionStatus.Created && (
+                              <form
+                                onSubmit={(e) =>
+                                  void handleAddCandidate(e, election.id, false)
+                                }
+                                className="grid gap-3 border-t border-slate-200 pt-4 lg:grid-cols-6 dark:border-slate-800/70"
+                              >
+                                <input
+                                  ref={(el) => {
+                                    candidateNameInputRefs.current[election.id] =
+                                      el;
+                                  }}
+                                  type="text"
+                                  value={candNameMap[election.id] || ""}
+                                  onChange={(e) =>
+                                    setCandNameMap((prev) => ({
+                                      ...prev,
+                                      [election.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Candidate name (direct admin add)"
+                                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none lg:col-span-2 dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
+                                />
+                                <input
+                                  type="text"
+                                  value={candDescMap[election.id] || ""}
+                                  onChange={(e) =>
+                                    setCandDescMap((prev) => ({
+                                      ...prev,
+                                      [election.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Platform summary"
+                                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none lg:col-span-2 dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
+                                />
+                                <div className="flex flex-wrap items-center gap-2 lg:col-span-2">
+                                  <button
+                                    type="submit"
+                                    disabled={
+                                      !canManageVoting ||
+                                      txRunner.isBusy ||
+                                      !(candNameMap[election.id] || "").trim() ||
+                                      !(candDescMap[election.id] || "").trim()
+                                    }
+                                    className="flex-1 rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40 whitespace-nowrap"
+                                  >
+                                    Add Candidate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      !canManageVoting ||
+                                      txRunner.isBusy ||
+                                      !(candNameMap[election.id] || "").trim() ||
+                                      !(candDescMap[election.id] || "").trim()
+                                    }
+                                    onClick={(e) =>
+                                      void handleAddCandidate(
+                                        e,
+                                        election.id,
+                                        true
+                                      )
+                                    }
+                                    className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40 whitespace-nowrap"
+                                  >
+                                    Add & Publish
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Create Election Form */}
               {canManageVoting && (
                 <form
@@ -1008,7 +1343,7 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                       <h2>Create New Election Draft</h2>
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      New elections start on-chain in Draft status so approved students can apply as candidates or admins can add candidates directly. Once at least one candidate is finalized, click Publish Election below.
+                      New elections start on-chain in Draft status so approved students can apply as candidates or admins can add candidates directly. Once at least one candidate is finalized, click Publish Election above.
                     </p>
                   </div>
 
@@ -1100,208 +1435,6 @@ export function AdminPage({ data }: { data: VoteChainOverviewState }) {
                   </div>
                 </form>
               )}
-
-              {/* Election Lifecycle & Candidate Management */}
-              <div className="space-y-4">
-                <h2 className="text-base font-semibold text-slate-950 dark:text-slate-100">
-                  Manage Existing Elections ({data.elections.length})
-                </h2>
-
-                {data.elections.length === 0 ? (
-                  <EmptyState
-                    title="No elections created yet"
-                    description="Create your first election above, approve or add candidates, and start voting."
-                  />
-                ) : (
-                  <div className="space-y-4">
-                    {data.elections.map((election) => (
-                      <div
-                        key={election.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5 dark:border-slate-800/80 dark:bg-[#0B1120] dark:shadow-none"
-                      >
-                        <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between dark:border-slate-800/80">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="font-mono tabular-nums">
-                                #{election.id}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <ElectionStateText
-                                state={election.state.effectiveStatus}
-                              />
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono tabular-nums">
-                                {election.candidateCount} candidates ·{" "}
-                                {election.totalVotes} votes
-                              </span>
-                            </div>
-                            <h3 className="text-lg font-semibold text-slate-950 dark:text-slate-100">
-                              {election.title}
-                            </h3>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              Window: {formatTimestamp(election.startTime)} →{" "}
-                              {formatTimestamp(election.endTime)}
-                            </p>
-                          </div>
-
-                          {canManageVoting && (
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {election.status === ElectionStatus.Created && (
-                                <button
-                                  type="button"
-                                  disabled={
-                                    !signer ||
-                                    election.candidateCount === 0 ||
-                                    txRunner.isBusy
-                                  }
-                                  onClick={() =>
-                                    signer &&
-                                    void txRunner.execute(
-                                      "Publish Election",
-                                      (onPending) =>
-                                        startElectionTx(
-                                          signer,
-                                          election.id,
-                                          onPending
-                                        )
-                                    )
-                                  }
-                                  title={
-                                    election.candidateCount === 0
-                                      ? "Approve or add at least one candidate before publishing"
-                                      : "Publish election schedule on-chain"
-                                  }
-                                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  Publish Election
-                                </button>
-                              )}
-
-                              {election.status === ElectionStatus.Active && (
-                                <button
-                                  type="button"
-                                  disabled={!signer || txRunner.isBusy}
-                                  onClick={() =>
-                                    signer &&
-                                    void txRunner.execute(
-                                      "Close Voting",
-                                      (onPending) =>
-                                        endElectionTx(
-                                          signer,
-                                          election.id,
-                                          onPending
-                                        )
-                                    )
-                                  }
-                                  className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-950/60"
-                                >
-                                  {election.state.activePastEndTime
-                                    ? "Close Expired Voting"
-                                    : "Close Voting"}
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {election.status === ElectionStatus.Created ? (
-                          <p className="text-xs text-slate-600 dark:text-slate-400">
-                            {election.candidateCount === 0
-                              ? "Draft status: Add at least 1 candidate directly below or approve a student candidate application, then click Publish Election."
-                              : "Draft status: Candidates ready. Click Publish Election above to activate voting according to the start/end schedule."}
-                          </p>
-                        ) : election.state.effectiveStatus ===
-                          EffectiveElectionState.Scheduled ? (
-                          <p className="text-xs text-blue-700 dark:text-blue-400">
-                            Published & Scheduled: Voting opens automatically at{" "}
-                            <span className="font-mono">
-                              {formatTimestamp(election.startTime)}
-                            </span>
-                            .
-                          </p>
-                        ) : election.state.effectiveStatus ===
-                          EffectiveElectionState.Open ? (
-                          <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                            Published & Active: Accepting votes from approved students.
-                          </p>
-                        ) : null}
-
-                        {/* Official Candidates & Direct Add Candidate Form */}
-                        <div className="space-y-4">
-                          {election.candidates.length > 0 && (
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                              {election.candidates.map((cand) => (
-                                <div
-                                  key={cand.id}
-                                  className="border-t border-slate-200 pt-3 text-xs space-y-1 dark:border-slate-800/80"
-                                >
-                                  <div className="flex items-center justify-between font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                                    <span>Candidate #{cand.id}</span>
-                                    <span>{cand.voteCount} votes</span>
-                                  </div>
-                                  <p className="font-semibold text-slate-950 dark:text-slate-100">
-                                    {cand.name}
-                                  </p>
-                                  <p className="text-slate-600 dark:text-slate-400">
-                                    {cand.description}
-                                  </p>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {canManageVoting &&
-                            election.status === ElectionStatus.Created && (
-                              <form
-                                onSubmit={(e) =>
-                                  void handleAddCandidate(e, election.id)
-                                }
-                                className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-5 dark:border-slate-800/70"
-                              >
-                                <input
-                                  type="text"
-                                  value={candNameMap[election.id] || ""}
-                                  onChange={(e) =>
-                                    setCandNameMap((prev) => ({
-                                      ...prev,
-                                      [election.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="Candidate name (direct admin add)"
-                                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none sm:col-span-2 dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
-                                />
-                                <input
-                                  type="text"
-                                  value={candDescMap[election.id] || ""}
-                                  onChange={(e) =>
-                                    setCandDescMap((prev) => ({
-                                      ...prev,
-                                      [election.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="Platform summary"
-                                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none sm:col-span-2 dark:border-slate-800 dark:bg-[#060A15] dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:bg-[#060A15]"
-                                />
-                                <button
-                                  type="submit"
-                                  disabled={
-                                    !canManageVoting ||
-                                    txRunner.isBusy ||
-                                    !(candNameMap[election.id] || "").trim() ||
-                                    !(candDescMap[election.id] || "").trim()
-                                  }
-                                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40"
-                                >
-                                  Add Candidate
-                                </button>
-                              </form>
-                            )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
           ) : (
             /* Global Admin-Only Audit Log */

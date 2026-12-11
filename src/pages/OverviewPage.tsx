@@ -436,6 +436,7 @@ export function OverviewPage({ data }: OverviewPageProps) {
                     <ElectionCard
                       key={election.id}
                       election={election}
+                      isAdmin={data.isAdmin}
                       walletVotedCandidateId={
                         data.walletVotes[election.id]?.candidateId
                       }

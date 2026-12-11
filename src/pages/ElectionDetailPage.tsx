@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   Award,
@@ -6,6 +6,8 @@ import {
   Calendar,
   CheckCircle2,
   Eye,
+  Plus,
+  Rocket,
   ShieldAlert,
   Vote,
   Wallet,
@@ -19,8 +21,13 @@ import {
 } from "../types/votechain";
 import type { VoteChainOverviewState } from "../hooks/useVoteChainData";
 import { useBlockchain } from "../context/BlockchainContext";
+import { useToast } from "../context/ToastContext";
 import { useTransaction } from "../hooks/useTransaction";
-import { castVoteTx } from "../services/voting";
+import {
+  addCandidateTx,
+  castVoteTx,
+  startElectionTx,
+} from "../services/voting";
 import { BackButton } from "../components/common/BackButton";
 import { CandidateApplicationModal } from "../components/elections/CandidateApplicationModal";
 import {
@@ -60,8 +67,12 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
     triggerRefresh,
   } = useBlockchain();
 
+  const { pushToast } = useToast();
   const txRunner = useTransaction();
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [publishPanelOpen, setPublishPanelOpen] = useState(false);
+  const [quickCandName, setQuickCandName] = useState("");
+  const [quickCandDesc, setQuickCandDesc] = useState("");
   const [selectedCandidateId, setSelectedCandidateId] = useState<number | null>(
     null
   );
@@ -79,6 +90,9 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
     setSelectedCandidateId(null);
     setConfirmDialogOpen(false);
     setAcknowledgedPublicBallot(false);
+    setPublishPanelOpen(false);
+    setQuickCandName("");
+    setQuickCandDesc("");
     txRunner.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [electionId]);
@@ -89,8 +103,14 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "start" });
       }
+    } else if (
+      location.hash === "#publish" &&
+      data.isAdmin &&
+      election?.status === ElectionStatus.Created
+    ) {
+      setPublishPanelOpen(true);
     }
-  }, [location.hash, election?.id]);
+  }, [location.hash, election?.id, election?.status, data.isAdmin]);
 
   useEffect(() => {
     if (!confirmDialogOpen) return;
@@ -173,6 +193,64 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
       setSelectedCandidateId(null);
       data.reload();
     }
+  };
+
+  const handlePublishClick = async () => {
+    if (!election || !data.isAdmin) return;
+    if (!signer) {
+      pushToast({
+        variant: "warning",
+        title: "Connect administrator wallet",
+        description: "Connect your MetaMask administrator wallet to publish this election.",
+      });
+      return;
+    }
+    if (election.candidateCount === 0) {
+      setPublishPanelOpen(true);
+      pushToast({
+        variant: "info",
+        title: "Add at least 1 candidate to publish",
+        description:
+          "The Voting contract requires at least 1 candidate before starting an election.",
+      });
+      return;
+    }
+    const res = await txRunner.execute("Publish Election", (onPending) =>
+      startElectionTx(signer, election.id, onPending)
+    );
+    if (res) {
+      setPublishPanelOpen(false);
+      data.reload();
+    }
+  };
+
+  const handleQuickAddAndPublish = async (
+    e: FormEvent,
+    alsoPublish: boolean
+  ) => {
+    e.preventDefault();
+    if (!signer || !election) return;
+    const name = quickCandName.trim();
+    const desc = quickCandDesc.trim();
+    if (!name || !desc) return;
+
+    const added = await txRunner.execute("Add Candidate", (onPending) =>
+      addCandidateTx(signer, election.id, name, desc, onPending)
+    );
+    if (!added) return;
+
+    setQuickCandName("");
+    setQuickCandDesc("");
+
+    if (alsoPublish) {
+      const published = await txRunner.execute("Publish Election", (onPending) =>
+        startElectionTx(signer, election.id, onPending)
+      );
+      if (published) {
+        setPublishPanelOpen(false);
+      }
+    }
+    data.reload();
   };
 
   return (
@@ -293,6 +371,18 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
+              {data.isAdmin && election.status === ElectionStatus.Created && (
+                <button
+                  type="button"
+                  disabled={txRunner.isBusy}
+                  onClick={() => void handlePublishClick()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60"
+                >
+                  <Rocket className="h-3.5 w-3.5" />
+                  {txRunner.isBusy ? "Publishing..." : "Publish Election"}
+                </button>
+              )}
+
               {canApplyAsCandidate && (
                 <button
                   type="button"
@@ -323,6 +413,101 @@ export function ElectionDetailPage({ data }: { data: VoteChainOverviewState }) {
                 View Full Analytics
               </Link>
             </div>
+
+            {data.isAdmin &&
+              election.status === ElectionStatus.Created &&
+              publishPanelOpen && (
+                <div
+                  id="publish-panel"
+                  className="rounded-xl border border-emerald-300/80 bg-emerald-50/70 p-4 space-y-3 dark:border-emerald-500/30 dark:bg-emerald-950/15"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1 text-xs">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                        {election.candidateCount === 0
+                          ? "Add First Candidate to Publish Election"
+                          : "Ready to Publish Election"}
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-300">
+                        {election.candidateCount === 0
+                          ? "The deployed Voting smart contract requires at least 1 candidate before an election can be published. Add a candidate below or approve a pending student application."
+                          : "Click Publish Election Now to move this election out of Draft status."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPublishPanelOpen(false)}
+                      aria-label="Close publish helper"
+                      className="rounded-md p-1 text-slate-500 hover:bg-white/60 dark:text-slate-400 dark:hover:bg-slate-800"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {election.candidateCount === 0 ? (
+                    <form
+                      onSubmit={(e) => void handleQuickAddAndPublish(e, true)}
+                      className="grid gap-2.5 sm:grid-cols-6"
+                    >
+                      <input
+                        type="text"
+                        required
+                        value={quickCandName}
+                        onChange={(e) => setQuickCandName(e.target.value)}
+                        placeholder="Candidate name"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-[#060A15] dark:text-slate-100"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={quickCandDesc}
+                        onChange={(e) => setQuickCandDesc(e.target.value)}
+                        placeholder="Platform summary"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-[#060A15] dark:text-slate-100"
+                      />
+                      <button
+                        type="submit"
+                        disabled={
+                          txRunner.isBusy ||
+                          !quickCandName.trim() ||
+                          !quickCandDesc.trim()
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40 sm:col-span-2 whitespace-nowrap"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add & Publish Election
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={txRunner.isBusy}
+                        onClick={() => void handlePublishClick()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                      >
+                        <Rocket className="h-3.5 w-3.5" />
+                        Publish Election Now
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    <Link
+                      to="/admin?tab=applications"
+                      className="font-medium text-blue-700 hover:underline dark:text-blue-400"
+                    >
+                      Review Student Candidate Applications →
+                    </Link>
+                    <Link
+                      to="/admin?tab=elections"
+                      className="font-medium text-slate-600 hover:underline dark:text-slate-400"
+                    >
+                      Open Admin Elections Console →
+                    </Link>
+                  </div>
+                </div>
+              )}
           </div>
 
           {/* Transaction feedback banner */}

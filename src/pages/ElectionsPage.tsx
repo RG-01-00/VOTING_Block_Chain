@@ -192,6 +192,7 @@ export function ElectionsPage({ data }: { data: VoteChainOverviewState }) {
                 <ElectionCard
                   key={election.id}
                   election={election}
+                  isAdmin={data.isAdmin}
                   walletVotedCandidateId={
                     data.walletVotes[election.id]?.candidateId
                   }

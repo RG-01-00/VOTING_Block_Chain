@@ -26,6 +26,7 @@ interface ElectionCardProps {
   walletVotedCandidateId?: number;
   candidateApplication?: CandidateApplicationRecord;
   onApplyAsCandidate?: (election: ElectionRecord) => void;
+  isAdmin?: boolean;
 }
 
 export function ElectionCard({
@@ -33,6 +34,7 @@ export function ElectionCard({
   walletVotedCandidateId,
   candidateApplication,
   onApplyAsCandidate,
+  isAdmin = false,
 }: ElectionCardProps) {
   const navigate = useNavigate();
 
@@ -144,34 +146,50 @@ export function ElectionCard({
           className="flex flex-wrap items-center justify-between gap-2.5"
           onClick={stopProp}
         >
-          {walletVotedCandidateId && walletVotedCandidateId > 0 ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Voted (Candidate #{walletVotedCandidateId})
-            </span>
-          ) : isOpen ? (
-            <Link
-              to={`/elections/${election.id}#ballot`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
-            >
-              Vote
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          ) : canOpenApplyModal ? (
-            <button
-              type="button"
-              onClick={() => onApplyAsCandidate?.(election)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
-            >
-              <Award className="h-3.5 w-3.5" />
-              Apply as Candidate
-            </button>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 group-hover:text-blue-600 dark:text-slate-400 dark:group-hover:text-blue-400">
-              Open Details
-              <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {walletVotedCandidateId && walletVotedCandidateId > 0 ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Voted (Candidate #{walletVotedCandidateId})
+              </span>
+            ) : isOpen ? (
+              <Link
+                to={`/elections/${election.id}#ballot`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
+              >
+                Vote
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <>
+                {isAdmin && isCreated && (
+                  <Link
+                    to={`/elections/${election.id}#publish`}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 whitespace-nowrap"
+                  >
+                    Publish Election
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+                {canOpenApplyModal && (
+                  <button
+                    type="button"
+                    onClick={() => onApplyAsCandidate?.(election)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap"
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    Apply as Candidate
+                  </button>
+                )}
+                {!isAdmin && !canOpenApplyModal && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 group-hover:text-blue-600 dark:text-slate-400 dark:group-hover:text-blue-400">
+                    Open Details
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                )}
+              </>
+            )}
+          </div>
 
           {hasResults && (
             <Link
